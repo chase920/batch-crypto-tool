@@ -68,7 +68,7 @@
                 <div class="inline-row"><input type="text" id="folderPath" placeholder="如 D:\待加密 或 /home/user/files"><button class="btn btn-ghost btn-sm" onclick="scanFolderPath()">扫描</button></div>
               </div>
               <label class="switch-row"><span>包含所有子文件夹（递归）</span><input type="checkbox" id="folderRecursive" checked><span class="switch"></span></label>
-              <div class="note" id="folderNote" style="margin-top:8px">选择文件夹后自动列出其中文件，按类型套用加密规则：能原生弹密码框的直接加打开密码（xlsx/docx/pptx/pdf/xls/et/zip 等），csv 转同名 xlsx，gz/tar 转密码 zip，其余格式（doc/txt/图片/7z/rar 等）打包为 AES 密码 zip——所有加密文件仅凭密码即可打开，不依赖本工具。</div>
+              <div class="note" id="folderNote" style="margin-top:8px">选择文件夹后自动列出文件：xlsx/docx/pptx/pdf/ET 等使用原生打开密码；CSV/TSV/XLS/XLT 使用 AES-256 密码 ZIP，保留原始格式和内容；其他无原生密码格式按类型打包或转换为密码 ZIP。CSV/TSV/XLS/XLT 加密校验成功后会强制删除明文原件。</div>
             </div>
 
             <div class="src-pane hidden" id="srcFiles">
@@ -121,17 +121,18 @@
               <div class="note">在右侧文件列表的<b>密码框</b>中为每个文件单独设置密码；留空的文件将跳过。<b>完成后强制导出清单</b>。</div>
             </div>
             <div id="randomPwdBox" class="hidden">
-              <div class="note">每个文件加密时新生成 <b>24 位随机强密码</b>（XLS/ET 因格式限制为 15 位）。完成后<b>强制导出一次</b>密码清单，否则无法解密。</div>
+              <div class="note">每个文件加密时新生成 <b>24 位随机强密码</b>（仅旧式 ET 原生密码使用 15 位）。密码不设最大长度。完成后<b>强制导出一次</b>密码清单，否则无法解密。</div>
             </div>
             <div class="rule-note">
-              <div class="rule-line"><span class="rule-chip office">xlsx/docx/pptx/pdf/xls/et</span><span>在<b>原文件</b>上加打开密码，文件名不变，可用 Office/WPS/阅读器打开</span></div>
-              <div class="rule-line"><span class="rule-chip office">csv/et</span><span>et 原生打开密码；csv 无原生密码格式，<b>转同名 xlsx</b> 加打开密码，打开时弹密码框</span></div>
+              <div class="rule-line"><span class="rule-chip office">xlsx/docx/pptx/pdf/et</span><span>在<b>原文件</b>上加原生打开密码，文件名不变</span></div>
+              <div class="rule-line"><span class="rule-chip zip">csv/tsv/xls/xlt</span><span>使用<b>AES-256 密码 ZIP</b>，保留文件原始字节和扩展名；用 7-Zip/WinRAR 打开时输入密码，解压后得到原文件</span></div>
               <div class="rule-line"><span class="rule-chip zip">wps/老式文档</span><span>打包为 <b>AES 密码 zip</b>（原名.zip），仅凭密码用压缩软件即可取出原件</span></div>
               <div class="rule-line"><span class="rule-chip zip">zip/压缩包</span><span>zip <b>原地加密码</b>不套壳、不改名；gz/tar 转 AES 密码 zip；doc/txt/图片/7z/rar 等无原生密码的格式打包为 AES 密码 zip——全部仅凭密码即可打开</span></div>
             </div>
             <div class="field" style="margin-top:14px"><label>密码 ZIP 后缀（仅其他文件打包时）</label><input type="text" id="suffix" value=".zip" placeholder=".zip"><small>zip 原地加密码与 gz/tar 转同名 zip 不使用后缀；打包为密码 zip 的文件（doc/txt/7z/rar 等）使用此后缀，默认 .zip</small></div>
             <label class="switch-row"><span>完成后删除源文件（加密删原件 / 解密删密文）</span><input type="checkbox" id="autoDelete"><span class="switch"></span></label>
-            <div class="hint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01"/><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg><span>随机密码与单文件独立密码加密完成后，将强制导出清单。密码丢失无法找回。</span></div>
+            <div class="note">安全规则：CSV/TSV/XLS/XLT 加密并校验成功后，无论上方“删除源文件”开关是否勾选，都会删除明文原件；解密时恢复原始格式。AES ZIP 建议使用 7-Zip 或 WinRAR 解压。</div>
+             <div class="hint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01"/><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg><span>随机密码与单文件独立密码加密完成后，将强制导出清单。密码丢失无法找回。</span></div>
           </div>
         </div>
 
