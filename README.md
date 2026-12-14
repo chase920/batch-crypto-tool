@@ -26,7 +26,7 @@
 - `app.py` 后端服务
 - `core/crypto_core.py` 加解密核心
 - `web/` 前端（Apple 毛玻璃风格）
-- `tests/test_regressions.py` 回归测试（21 项）
+- `tests/test_regressions.py` 回归测试（22 项）
 - `build/` 打包脚本（注入原 PyInstaller 包，保留原 bootloader）
 
 ## 测试
@@ -34,3 +34,9 @@
 ```bash
 BENC_JOURNAL=/tmp/journal.jsonl python tests/test_regressions.py
 ```
+
+
+## UOS 构建
+
+统信 UOS amd64 安装包由 GitHub Actions 自动构建，基于 Python 3.8，
+并使用 glibc 2.17 兼容基线。构建产物包含 Debian 安装包（.deb）和便携版压缩包。
