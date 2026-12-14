@@ -2,7 +2,7 @@
 cryptography==41.0.7
 cffi<2.0
 msoffcrypto-tool>=5.0,<7.0
-pypdf>=3.0,<8.0
+pypdf==5.9.0
 pyzipper>=0.3,<1.0
 openpyxl>=3.0,<4.0
 olefile>=0.46,<1.0
