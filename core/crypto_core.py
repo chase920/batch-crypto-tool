@@ -58,11 +58,12 @@ def ext_of(path):
 
 def file_kind(path):
     ext = ext_of(path)
-    if ext in OFFICE_OOXML or ext in PDF_EXTS or ext in LEGACY_XLS \
-            or ext in ET_EXTS:
+    if ext in OFFICE_OOXML or ext in PDF_EXTS or ext in ET_EXTS:
         return 'office'
-    if ext in CSV_EXTS:
-        return 'csv'
+    # CSV/TSV 与旧式 XLS/XLT 不再转制为 XLSX：
+    # 统一封装为 AES-256 ZIP，保留原始字节、原扩展名并支持任意长度密码。
+    if ext in CSV_EXTS or ext in LEGACY_XLS:
+        return 'zip'
     if ext in LEGACY_DOCS and (_sniff_kind(path) == 'zip'
                                or is_office_encrypted(path)):
         # docx/pptx 内容改名的 .doc/.ppt：OOXML 原生打开密码
@@ -78,7 +79,7 @@ def method_label(method):
         'office': '原生打开密码',
         'inplace': '原地加密（旧版）',
         'zip': '加密ZIP',
-        'csv': '转XLSX原生密码',
+        'csv': '旧版CSV转XLSX密码',
         'enc': '旧格式',
     }.get(method, method or '')
 
@@ -935,14 +936,32 @@ def encrypt_zip(src_path, dst_path, password):
     if not password:
         raise ValueError('密码不能为空')
     import pyzipper
+    import hashlib as _hashlib
     arcname = os.path.basename(src_path)
     tmp = dst_path + '.benc_tmp'
+    digest = _hashlib.sha256()
+    with open(src_path, 'rb') as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b''):
+            digest.update(chunk)
+    expected_digest = digest.digest()
     try:
         with pyzipper.AESZipFile(
                 tmp, 'w', compression=pyzipper.ZIP_DEFLATED,
                 encryption=pyzipper.WZ_AES) as z:
             z.setpassword(password.encode('utf-8'))
             z.write(src_path, arcname)
+        # 删除明文源文件前，实际用密码读回 ZIP 条目并逐字节校验。
+        check_hash = _hashlib.sha256()
+        with pyzipper.AESZipFile(tmp, 'r') as check:
+            check.setpassword(password.encode('utf-8'))
+            names = [n for n in check.namelist() if not n.endswith('/')]
+            if names != [arcname]:
+                raise IOError('密码 ZIP 校验失败：内部文件名不一致')
+            with check.open(arcname, 'r') as encrypted_source:
+                for chunk in iter(lambda: encrypted_source.read(1024 * 1024), b''):
+                    check_hash.update(chunk)
+        if check_hash.digest() != expected_digest:
+            raise IOError('密码 ZIP 校验失败：解密后的内容与原文件不一致')
         os.replace(tmp, dst_path)
     finally:
         if os.path.exists(tmp):
