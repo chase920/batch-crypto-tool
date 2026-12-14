@@ -10,7 +10,7 @@ fn reads_python_v1_and_v2_fixtures_and_writes_rust_v2() {
     let output_dir = PathBuf::from(std::env::var("BENC_COMPAT_OUT").expect("output directory"));
     fs::create_dir_all(&output_dir).unwrap();
 
-    let expected = b"Python to Rust compatibility fixture\\x00\\xff";
+    let expected = b"Python to Rust compatibility fixture\x00\xff";
     for (fixture, name) in [(fixture_v1, "v1"), (fixture_v2, "v2")] {
         let output = output_dir.join(format!("rust-read-{name}.bin"));
         decrypt_file(&fixture, &output, "Compat-Pass-2026").unwrap();
@@ -28,7 +28,7 @@ fn reads_python_aes_zip_and_writes_rust_aes_zip() {
     let fixture = PathBuf::from(std::env::var("BENC_PYTHON_AESZIP").expect("AES ZIP fixture path"));
     let output_dir = PathBuf::from(std::env::var("BENC_COMPAT_OUT").expect("output directory"));
     fs::create_dir_all(&output_dir).unwrap();
-    let expected = b"csv,amount\\r\\n001,2\\r\\nraw,\\x00\\xff\\r\\n";
+    let expected = b"csv,amount\r\n001,2\r\nraw,\x00\xff\r\n";
 
     let restored = output_dir.join("python-zip-restored.csv");
     decrypt_single_file(&fixture, &restored, "Zip-Password-2026").unwrap();
