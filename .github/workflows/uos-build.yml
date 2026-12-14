@@ -46,7 +46,7 @@ jobs:
               curl -fL https://www.python.org/ftp/python/3.9.25/Python-3.9.25.tgz -o Python-3.9.25.tgz
               tar -xzf Python-3.9.25.tgz
               cd Python-3.9.25
-              ./configure --prefix=/opt/python-uos --enable-shared --with-ensurepip=install \\
+              ./configure --prefix=/opt/python-uos --enable-shared --with-ensurepip=install \
                 LDFLAGS="-Wl,-rpath,/opt/python-uos/lib"
               make -j2
               make install
