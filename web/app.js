@@ -314,15 +314,19 @@ function renderEncTable() {
     const zipKind = ['.zip', '.jar', '.war', '.ear'].includes(ext) ? 'inplace-zip'
       : ['.gz', '.bz2', '.xz', '.lzma', '.tar', '.tgz', '.tbz2', '.txz'].includes(ext) ? 'convert-zip'
       : 'wrap-zip';
-    const methodChip = method === 'office' ? '<span class="mchip office">原生密码</span>'
-      : method === 'csv' ? '<span class="mchip office">转XLSX密码</span>'
+    const isLegacyXls = ['.xls', '.xlt'].includes(ext);
+    const methodChip = method === 'office' ? (isLegacyXls
+      ? '<span class="mchip office">转XLSX密码</span>'
+      : '<span class="mchip office">原生密码</span>')
+      : method === 'csv' ? '<span class="mchip office">旧版CSV兼容</span>'
       : method === 'inplace' ? '<span class="mchip inplace">原地加密（旧版）</span>'
       : zipKind === 'inplace-zip' ? '<span class="mchip zip">原地加密码</span>'
       : zipKind === 'convert-zip' ? '<span class="mchip zip">转密码zip</span>'
       : '<span class="mchip zip">打包密码zip</span>';
     const mLabel = method === 'zip'
       ? { 'inplace-zip': '不套壳不改名', 'convert-zip': '解密还原原格式', 'wrap-zip': '原名.zip' }[zipKind]
-      : { office: '打开密码', csv: '转xlsx弹密码框', inplace: '旧版兼容' }[method] || '';
+      : method === 'office' && isLegacyXls ? '转换为 XLSX'
+      : { office: '打开密码', csv: '旧版兼容解密', inplace: '旧版兼容' }[method] || '';
     return `<tr>
       <td class="row-num">${r.row}</td>
       <td class="fname" title="${escapeHtml(r.name)}">${escapeHtml(r.name)}</td>
