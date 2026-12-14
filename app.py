@@ -641,7 +641,7 @@ def _encrypt_one(item, row, name, method, src, dst, file_pwd, raw_full,
         else:
             # 7z/rar 等无可写原生密码：整体打包为 AES 密码 ZIP，
             # 仅凭密码用压缩软件即可取出原件
-            zip_path = src + '.zip'
+            zip_path = dst or (src + '.zip')
             if os.path.exists(zip_path):
                 log('第%s行 跳过：目标密码包已存在 → %s'
                     % (row, os.path.basename(zip_path)), 'warn')
@@ -838,9 +838,9 @@ def _run_one(item, mode, mode_cn, password, suffix, auto_delete,
     # - 统一（加密）：只用统一密码
     # - 解密：行内密码（清单带出）优先，其次统一密码
     if mode == 'encrypt' and pwd_mode == 'random':
+        # 新版 XLS 采用 AES ZIP，不受 BIFF8 15 位限制；仅旧式 ET 原生密码有限制。
         length = crypto_core.XLS_PASSWORD_MAX \
-            if (crypto_core.is_legacy_xls(name)
-                or crypto_core.ext_of(name) in crypto_core.ET_EXTS) else 24
+            if crypto_core.ext_of(name) in crypto_core.ET_EXTS else 24
         file_pwd = _random_pwd(length)
     elif mode == 'encrypt' and pwd_mode == 'single':
         file_pwd = item.get('pwd') or ''
@@ -887,10 +887,8 @@ def run_task(files, mode, password, suffix='.zip', auto_delete=False,
     mode_cn = '加密' if mode == 'encrypt' else '解密'
     log('开始批量%s，共 %d 个文件' % (mode_cn, len(files)))
     if mode == 'encrypt':
-        log('规则：xlsx/docx/pptx/pdf/xls/et→原生打开密码（打开弹密码框）；'
-            'csv→转同名xlsx原生密码；zip→原地加密码不套壳；'
-            'gz/tar→转AES密码zip；7z/rar/wps/doc/txt等→打包AES密码zip；'
-            '全部仅凭密码可打开')
+        log('规则：xlsx/docx/pptx/pdf/et→原生打开密码；CSV/TSV/XLS/XLT→AES-256密码ZIP（保留原始格式并移除明文原件）；'
+            'zip→原地加密码；gz/tar→转AES密码zip；其他无原生密码格式→打包AES密码zip')
     if mode == 'encrypt':
         log('密码模式：%s' % {
             'random': '随机密码（每文件独立新生成，XLS/ET 为 15 位）',
