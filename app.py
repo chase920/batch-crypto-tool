@@ -11,7 +11,7 @@ v2.1 修复：
 3. 随机密码严格优先于旧密码/统一密码；任务完成只处理一次，
    不再反复触发密码清单下载。
 4. 解密密码 ZIP 时按包内原始文件名还原，只去掉一层后缀，不叠加 .zip。
-5. CSV/TSV/XLS/XLT/ET/ETT 使用经 SHA-256 回读校验的 AES-256 ZIP，成功后移除明文原件。
+5. CSV/TSV 使用经 SHA-256 回读校验的 AES-256 ZIP；旧 XLS/XLT 转换为经验证的 Office 加密 XLSX。
 6. 密码无最大长度限制；旧版 XLSX 转制密文仍保留解密兼容。
 """
 import io
@@ -62,7 +62,7 @@ from core import crypto_core  # noqa: E402
 
 PORT = int(os.environ.get('BENC_PORT', '8765'))
 WEB_DIR = os.path.join(BASE_DIR, 'web')
-VERSION = '2.6.0'
+VERSION = '2.7.0'
 
 TASK = {
     'running': False, 'finished': False, 'mode': None, 'total': 0,
