@@ -967,14 +967,15 @@ def run_task(files, mode, password, suffix='.zip', auto_delete=False,
             TASK['current_bytes'] = 0
             TASK['current_total_bytes'] = 0
             TASK['end_time'] = datetime.now().isoformat()
-        log('批量%s结束：成功 %d，失败 %d，跳过 %d，耗时 %.1f 秒%s'
-            % (mode_cn, summary[0], summary[1], summary[2], elapsed,
-               '（已停止）' if was_cancelled else ''), 'success')
+        # 先释放任务锁，再写日志；即使日志输出异常也不能遗留锁。
         if RUN_LOCK.locked():
             try:
                 RUN_LOCK.release()
             except RuntimeError:
                 pass
+        log('批量%s结束：成功 %d，失败 %d，跳过 %d，耗时 %.1f 秒%s'
+            % (mode_cn, summary[0], summary[1], summary[2], elapsed,
+               '（已停止）' if was_cancelled else ''), 'success')
     return task_id
 
 def build_row(idx, path, detect=False):
