@@ -889,11 +889,11 @@ def run_task(files, mode, password, suffix='.zip', auto_delete=False,
     mode_cn = '加密' if mode == 'encrypt' else '解密'
     log('开始批量%s，共 %d 个文件' % (mode_cn, len(files)))
     if mode == 'encrypt':
-        log('规则：xlsx/docx/pptx/pdf/et→原生打开密码；CSV/TSV/XLS/XLT→AES-256密码ZIP（保留原始格式并移除明文原件）；'
+        log('规则：xlsx/docx/pptx/pdf→原生打开密码；CSV/TSV/XLS/XLT/ET/ETT→AES-256密码ZIP（保留原始格式并移除明文原件）；'
             'zip→原地加密码；gz/tar→转AES密码zip；其他无原生密码格式→打包AES密码zip')
     if mode == 'encrypt':
         log('密码模式：%s' % {
-            'random': '随机密码（每文件独立新生成，XLS/ET 为 15 位）',
+            'random': '随机密码（每文件独立新生成，24 位）',
             'single': '单文件单独密码',
         }.get(pwd_mode, '统一密码'))
     for item in files:
