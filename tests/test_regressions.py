@@ -839,6 +839,21 @@ def test_high_compression_ratio_archive_streaming_roundtrip():
     assert _hashlib.sha256(restored).digest() == _hashlib.sha256(payload).digest()
 
 
+
+def test_small_aes_zip_hides_plaintext_crc():
+    # CVE-2026-44722：AES ZIP 小文件不应在 ZIP 头暴露明文 CRC32。
+    import pyzipper
+    path = write('low-entropy-small.txt', b'AAAA')
+    zpath = path + '.zip'
+    password = 'SmallCRCPassword123'
+    cc.encrypt_zip(path, zpath, password)
+    with pyzipper.AESZipFile(zpath, 'r') as archive:
+        info = archive.infolist()[0]
+        assert info.CRC == 0, 'AES-256 ZIP 头不应暴露小文件明文 CRC32'
+        archive.setpassword(password.encode('utf-8'))
+        assert archive.read(info) == b'AAAA'
+
+
 if __name__ == '__main__':
     tests = [v for k, v in sorted(globals().items())
              if k.startswith('test_')]
