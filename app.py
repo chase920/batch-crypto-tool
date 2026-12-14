@@ -654,7 +654,7 @@ def _encrypt_one(item, row, name, method, src, dst, file_pwd, raw_full,
             # CSV/TSV/XLS/XLT 必须移除明文源文件，否则加密失去意义。
             # 其他格式仍遵循界面中的“加密后删除原件”设置。
             force_remove_plain = crypto_core.ext_of(src) in (
-                crypto_core.CSV_EXTS | crypto_core.LEGACY_XLS)
+                crypto_core.CSV_EXTS | crypto_core.LEGACY_XLS | crypto_core.ET_EXTS)
             if auto_delete or force_remove_plain:
                 try:
                     os.remove(src)
