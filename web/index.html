@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta name="benc-token" content="__BENC_TOKEN__">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>批量加解密工具</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<!-- ==================== 顶部导航（macOS 工具栏风格） ==================== -->
+<nav class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2.6"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.5" fill="currentColor" stroke="none"/></svg>
+      </div>
+      <div><h1>批量加解密工具</h1><p>表格路径驱动 · 本机自动读取 · 完全离线</p></div>
+    </div>
+    <div class="badges">
+      <span class="badge safe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>纯本地离线</span>
+      <span class="badge"><span class="status-dot"></span><span id="statusText">服务已就绪</span></span>
+    </div>
+  </div>
+</nav>
+
+<div class="shell">
+  <!-- 分段控件（iOS/macOS Segmented Control） -->
+  <div class="tabs" role="tablist">
+    <button class="tab active-enc" id="tabEnc" onclick="switchMode('enc')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>批量加密</button>
+    <button class="tab" id="tabDec" onclick="switchMode('dec')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 7.5-2"/></svg>批量解密</button>
+  </div>
+
+  <!-- ==================== 加密模式 ==================== -->
+  <div id="encPanel">
+    <div class="layout">
+      <section class="panel panel-ops">
+        <div class="card">
+          <div class="card-head"><span class="step">1</span><div><h2>选择要加密的文件</h2><p>自查表 / 文件夹 / 直接选文件</p></div></div>
+          <div class="card-body">
+            <div class="src-switch" id="srcSwitch">
+              <button class="src-btn sel" data-src="table" onclick="setSource('table')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h8"/></svg>自查表</button>
+              <button class="src-btn" data-src="folder" onclick="setSource('folder')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 7a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>文件夹</button>
+              <button class="src-btn" data-src="files" onclick="setSource('files')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 11v6M9 14h6"/></svg>选择文件</button>
+            </div>
+
+            <div class="src-pane" id="srcTable">
+              <label class="drop" id="uploadZone">
+                <input type="file" id="excelFile" accept=".xlsx,.xls,.csv">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+                <strong id="uploadTitle">点击选择 Excel 表格 或 拖拽至此</strong>
+                <span>按标题自动匹配路径列/文件名列（列位置不限）· 支持 xlsx/xls/csv</span>
+              </label>
+              <button class="btn btn-enc btn-block" id="parseBtn" disabled style="margin-top:13px">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg>解析表格</button>
+            </div>
+
+            <div class="src-pane hidden" id="srcFolder">
+              <button class="btn btn-enc btn-block" id="pickFolderBtn" onclick="pickFolder()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>选择文件夹（弹出系统窗口）</button>
+              <div class="field" style="margin-top:12px"><label>或输入文件夹路径</label>
+                <div class="inline-row"><input type="text" id="folderPath" placeholder="如 D:\待加密 或 /home/user/files"><button class="btn btn-ghost btn-sm" onclick="scanFolderPath()">扫描</button></div>
+              </div>
+              <label class="switch-row"><span>包含所有子文件夹（递归）</span><input type="checkbox" id="folderRecursive" checked><span class="switch"></span></label>
+              <div class="note" id="folderNote" style="margin-top:8px">选择文件夹后自动列出其中文件，按类型套用加密规则：能原生弹密码框的直接加打开密码（xlsx/docx/pptx/pdf/xls/et/zip 等），csv 转同名 xlsx，gz/tar 转密码 zip，其余格式（doc/txt/图片/7z/rar 等）打包为 AES 密码 zip——所有加密文件仅凭密码即可打开，不依赖本工具。</div>
+            </div>
+
+            <div class="src-pane hidden" id="srcFiles">
+              <button class="btn btn-enc btn-block" id="pickFilesBtn" onclick="pickFiles()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>选择文件（可多选，弹出系统窗口）</button>
+              <label class="drop" id="filesDrop" style="margin-top:12px">
+                <input type="file" id="multiFiles" multiple>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5M12 3v12"/></svg>
+                <strong id="filesDropTitle">或将多个文件拖拽至此</strong>
+                <span>浏览器无法读取拖拽文件的本地路径，文件会先存入工作目录再加密</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><span class="step">2</span><div><h2>表格与路径设置</h2><p>标题自动匹配，固定列仅兜底 / 跨平台路径适配</p></div>
+            <button class="toggle-advanced" data-target="advTable"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button></div>
+          <div class="card-body advanced" id="advTable">
+            <div class="grid-2">
+              <div class="field"><label>工作表序号</label><input type="number" id="sheetIndex" value="0" min="0"><small>从 0 开始</small></div>
+              <div class="field"><label>表头行数</label><input type="number" id="headerRow" value="1" min="0"><small>从第几行读取数据</small></div>
+              <div class="field"><label>路径列（兜底）</label><input type="number" id="pathCol" value="9" min="1"><small>标题匹配不到时用，I 列 = 9</small></div>
+              <div class="field"><label>文件名列（兜底）</label><input type="number" id="nameCol" value="10" min="1"><small>标题匹配不到时用，J 列 = 10</small></div>
+            </div>
+            <div class="field"><label>根目录覆盖（可选）</label><input type="text" id="rootDir" placeholder="如 D:\待处理 或 /home/user/files"><small>填写后忽略路径列，仅用文件名在此目录中查找</small></div>
+            <div class="grid-2">
+              <div class="field"><label>路径前缀 · 旧</label><input type="text" id="oldPrefix" placeholder="C:\Users\me\Desktop\"></div>
+              <div class="field"><label>路径前缀 · 新</label><input type="text" id="newPrefix" placeholder="/home/user/Desktop/"></div>
+            </div>
+            <label class="switch-row"><span>将反斜杠 \ 转为 /（UOS/Linux 开启）</span><input type="checkbox" id="convertSlash"><span class="switch"></span></label>
+          </div>
+        </div>
+
+        <div class="card card-accent">
+          <div class="card-head"><span class="step">3</span><div><h2>密码与加密设置</h2><p>统一 / 随机 / 单文件独立密码</p></div></div>
+          <div class="card-body">
+            <div class="radio-row">
+              <div class="radio-card sel" id="rcManual" onclick="setPwdMode('manual')"><div class="rc-title"><span class="rc-dot"></span>统一密码</div><div class="rc-desc">所有文件共用一个密码</div></div>
+              <div class="radio-card" id="rcSingle" onclick="setPwdMode('single')"><div class="rc-title"><span class="rc-dot"></span>单独密码</div><div class="rc-desc">每个文件单独设密码</div></div>
+              <div class="radio-card" id="rcRandom" onclick="setPwdMode('random')"><div class="rc-title"><span class="rc-dot"></span>随机密码</div><div class="rc-desc">自动生成强密码</div></div>
+            </div>
+            <div id="manualPwdBox">
+              <div class="field"><label>加密密码 <span class="required">*</span></label>
+                <div class="pwd-wrap"><input type="password" id="password" placeholder="请输入加解密密码">
+                  <button class="eye" id="eyeBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+              </div>
+            </div>
+            <div id="singlePwdBox" class="hidden">
+              <div class="note">在右侧文件列表的<b>密码框</b>中为每个文件单独设置密码；留空的文件将跳过。<b>完成后强制导出清单</b>。</div>
+            </div>
+            <div id="randomPwdBox" class="hidden">
+              <div class="note">每个文件加密时新生成 <b>24 位随机强密码</b>（XLS/ET 因格式限制为 15 位）。完成后<b>强制导出一次</b>密码清单，否则无法解密。</div>
+            </div>
+            <div class="rule-note">
+              <div class="rule-line"><span class="rule-chip office">xlsx/docx/pptx/pdf/xls/et</span><span>在<b>原文件</b>上加打开密码，文件名不变，可用 Office/WPS/阅读器打开</span></div>
+              <div class="rule-line"><span class="rule-chip office">csv/et</span><span>et 原生打开密码；csv 无原生密码格式，<b>转同名 xlsx</b> 加打开密码，打开时弹密码框</span></div>
+              <div class="rule-line"><span class="rule-chip zip">wps/老式文档</span><span>打包为 <b>AES 密码 zip</b>（原名.zip），仅凭密码用压缩软件即可取出原件</span></div>
+              <div class="rule-line"><span class="rule-chip zip">zip/压缩包</span><span>zip <b>原地加密码</b>不套壳、不改名；gz/tar 转 AES 密码 zip；doc/txt/图片/7z/rar 等无原生密码的格式打包为 AES 密码 zip——全部仅凭密码即可打开</span></div>
+            </div>
+            <div class="field" style="margin-top:14px"><label>密码 ZIP 后缀（仅其他文件打包时）</label><input type="text" id="suffix" value=".zip" placeholder=".zip"><small>zip 原地加密码与 gz/tar 转同名 zip 不使用后缀；打包为密码 zip 的文件（doc/txt/7z/rar 等）使用此后缀，默认 .zip</small></div>
+            <label class="switch-row"><span>完成后删除源文件（加密删原件 / 解密删密文）</span><input type="checkbox" id="autoDelete"><span class="switch"></span></label>
+            <div class="hint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01"/><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg><span>随机密码与单文件独立密码加密完成后，将强制导出清单。密码丢失无法找回。</span></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><span class="step">4</span><div><h2>执行加密</h2><p>全部加密 / 单文件加密 / 导出清单</p></div></div>
+          <div class="card-body">
+            <div class="action-stack">
+              <button class="btn btn-enc btn-block" id="encryptBtn" disabled onclick="confirmRun('encrypt')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>一键加密全部</button>
+              <button class="btn btn-ghost btn-block" id="exportBtn" disabled onclick="exportList()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg>导出密码清单（含文件位置）</button>
+              <button class="btn btn-stop btn-block" id="stopBtn" style="display:none" onclick="stopTask()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>停止任务</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel panel-result">
+        <div class="stats">
+          <div class="stat s1"><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></div><div><div class="stat-val" id="statTotal">0</div><div class="stat-lbl">文件总数</div></div></div>
+          <div class="stat s2"><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg></div><div><div class="stat-val" id="statSuccess">0</div><div class="stat-lbl">已加密</div></div></div>
+          <div class="stat s3"><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6"/></svg></div><div><div class="stat-val" id="statFailed">0</div><div class="stat-lbl">失败</div></div></div>
+          <div class="stat s4"><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M2 12h20"/></svg></div><div><div class="stat-val" id="statPwdCount">0</div><div class="stat-lbl">已记录密码</div></div></div>
+        </div>
+        <div class="progress">
+          <div class="progress-head"><span id="progressLabel">等待开始</span><span id="progressPercent">0%</span></div>
+          <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+          <div class="progress-current" id="progressCurrent">请先选择文件并设置密码</div>
+        </div>
+        <div class="list-card">
+          <div class="list-head"><h3>文件列表</h3><span class="list-count" id="listCount">共 0 个文件</span></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th style="width:40px">#</th><th>文件名</th><th>路径位置</th><th style="width:150px">密码</th><th style="width:70px">状态</th><th style="width:78px">操作</th></tr></thead>
+            <tbody id="fileTableBody"><tr><td colspan="6"><div class="empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg><p>选择文件后，文件列表将显示在这里</p></div></td></tr></tbody>
+          </table></div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- ==================== 解密模式 ==================== -->
+  <div id="decPanel" class="hidden">
+    <div class="layout">
+      <section class="panel panel-ops">
+        <div class="card">
+          <div class="card-head"><span class="step dec">1</span><div><h2>选择要解密的文件</h2><p>清单 / 拖拽 / 选文件 / 文件夹，智能识别加密</p></div></div>
+          <div class="card-body">
+            <div class="src-switch" id="decSrcSwitch">
+              <button class="src-btn sel dec" data-src="list" onclick="setDecSource('list')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>密码清单</button>
+              <button class="src-btn dec" data-src="files" onclick="setDecSource('files')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>拖文件</button>
+              <button class="src-btn dec" data-src="folder" onclick="setDecSource('folder')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 7a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>文件夹</button>
+            </div>
+
+            <!-- 来源A：密码清单 -->
+            <div class="src-pane" id="decSrcList">
+              <label class="drop dec" id="listDrop">
+                <input type="file" id="listFile" accept=".json,.csv,.txt">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+                <strong id="listDropTitle">点击导入密码清单 或 拖拽</strong>
+                <span>支持 .json / .csv 清单（含文件位置），自动按路径匹配密码</span>
+              </label>
+            </div>
+
+            <!-- 来源B：拖拽/选择文件（智能识别） -->
+            <div class="src-pane hidden" id="decSrcFiles">
+              <div class="detect-info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg><span>拖入或选择单个/多个文件，系统<b>智能识别</b>是否已加密及加密方式；未加密文件自动跳过。</span></div>
+              <button class="btn btn-dec btn-block" id="decPickFilesBtn" onclick="decPickFiles()" style="margin-bottom:12px">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>选择文件（可多选，弹出系统窗口）</button>
+              <label class="drop dec" id="decFilesDrop">
+                <input type="file" id="decMultiFiles" multiple>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5M12 3v12"/></svg>
+                <strong id="decFilesDropTitle">拖拽单个/多个文件至此（智能识别）</strong>
+                <span>浏览器文件先存入工作目录再识别解密；也可用上方按钮选系统真实路径</span>
+              </label>
+              <button class="btn btn-ghost btn-block btn-sm" id="decPickDirBtn" onclick="document.getElementById('decDirInput').click()" style="margin-top:10px">或：选择整个文件夹（含子目录，保留结构）</button>
+              <input type="file" id="decDirInput" webkitdirectory multiple style="display:none">
+            </div>
+
+            <!-- 来源C：文件夹 -->
+            <div class="src-pane hidden" id="decSrcFolder">
+              <button class="btn btn-dec btn-block" id="decPickFolderBtn" onclick="decPickFolder()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>选择文件夹（弹出系统窗口）</button>
+              <div class="field" style="margin-top:12px"><label>或输入文件夹路径</label>
+                <div class="inline-row"><input type="text" id="decFolderPath" placeholder="如 D:\待解密 或 /home/user/files"><button class="btn btn-ghost btn-sm" onclick="decScanFolderPath()">扫描</button></div>
+              </div>
+              <label class="switch-row"><span>包含所有子文件夹（递归）</span><input type="checkbox" id="decFolderRecursive" checked><span class="switch"></span></label>
+              <div class="note" id="decFolderNote" style="margin-top:8px">扫描后自动识别每个文件是否加密；仅加密文件可被解密，未加密文件自动跳过。</div>
+            </div>
+
+            <div class="pwd-strategy">
+              <div class="strategy-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 7.5-2"/></svg>解密密码</div>
+              <div class="field"><label>批量统一密码（同一密码时填这里，一键应用到全部）</label>
+                <div class="pwd-wrap"><input type="password" id="decPwd" placeholder="所有文件使用此密码（可选）">
+                  <button class="eye" id="eyeBtnDec" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+                <button class="btn btn-ghost btn-sm btn-block" id="applyBatchPwd" onclick="applyBatchPwd()" style="margin-top:8px">将上方密码应用到全部文件</button>
+              </div>
+              <div class="note dec-note">若每个文件密码不同，可在右侧列表每行的<b>密码框</b>单独输入；清单导入的文件会自动带出匹配密码。</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><span class="step dec">2</span><div><h2>路径设置（换电脑时）</h2><p>清单路径失效时用前缀替换适配</p></div>
+            <button class="toggle-advanced" data-target="advDecPath"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button></div>
+          <div class="card-body advanced" id="advDecPath">
+            <div class="grid-2">
+              <div class="field"><label>路径前缀 · 旧</label><input type="text" id="decOldPrefix" placeholder="清单中的旧路径前缀"></div>
+              <div class="field"><label>路径前缀 · 新</label><input type="text" id="decNewPrefix" placeholder="本机新路径前缀"></div>
+            </div>
+            <div class="field"><label>根目录覆盖（可选）</label><input type="text" id="decRootDir" placeholder="如 /home/user/files"><small>填写后仅用文件名在此目录中查找</small></div>
+            <label class="switch-row"><span>将反斜杠 \ 转为 /</span><input type="checkbox" id="decConvertSlash"><span class="switch"></span></label>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><span class="step dec">3</span><div><h2>解密设置与执行</h2><p>后缀 / 清理选项</p></div></div>
+          <div class="card-body">
+            <div class="field"><label>密码 ZIP 后缀（仅 zip/gz/其他文件）</label><input type="text" id="decSuffix" value=".zip" placeholder=".zip"><small>从旧版 .enc 清单解密时请改为 .enc；表格类无需后缀</small></div>
+            <label class="switch-row"><span>完成后删除密文文件（密码 ZIP / 旧 .enc）</span><input type="checkbox" id="decAutoDelete"><span class="switch"></span></label>
+            <div class="action-stack" style="margin-top:15px">
+              <button class="btn btn-dec btn-block" id="decryptBtn" disabled onclick="confirmRun('decrypt')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 7.5-2"/></svg>一键解密全部</button>
+              <button class="btn btn-stop btn-block" id="decStopBtn" style="display:none" onclick="stopTask()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>停止任务</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel panel-result">
+        <div class="stats">
+          <div class="stat s1"><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></div><div><div class="stat-val" id="decTotal">0</div><div class="stat-lbl">文件总数</div></div></div>
+          <div class="stat s2"><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg></div><div><div class="stat-val" id="decSuccess">0</div><div class="stat-lbl">已解密</div></div></div>
+          <div class="stat s3"><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6"/></svg></div><div><div class="stat-val" id="decFailed">0</div><div class="stat-lbl">失败</div></div></div>
+          <div class="stat s4"><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg></div><div><div class="stat-val" id="decMatch">0</div><div class="stat-lbl">已识别加密</div></div></div>
+        </div>
+        <div class="progress">
+          <div class="progress-head"><span id="decProgressLabel">等待开始</span><span id="decProgressPercent">0%</span></div>
+          <div class="progress-track"><div class="progress-fill dec" id="decProgressFill"></div></div>
+          <div class="progress-current" id="decProgressCurrent">请先选择要解密的文件</div>
+        </div>
+        <div class="list-card">
+          <div class="list-head"><h3>文件列表（智能识别 · 每文件可单独输密码）</h3><span class="list-count" id="decListCount">共 0 个文件</span></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th style="width:38px">#</th><th>文件名</th><th>识别状态</th><th style="width:170px">密码（可单独输入）</th><th style="width:66px">状态</th><th style="width:60px">操作</th></tr></thead>
+            <tbody id="decTableBody"><tr><td colspan="6"><div class="empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><p>选择文件后，智能识别结果将显示在这里</p></div></td></tr></tbody>
+          </table></div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div class="log-card">
+    <div class="log-head"><h3>运行日志</h3><button class="clear" id="clearLog">清空</button></div>
+    <div class="log-body" id="logBody"><div class="log-line log-info"><span class="log-time">--:--:--</span><span>等待操作…</span></div></div>
+  </div>
+</div>
+
+<footer style="text-align:center;padding:18px 0 26px;color:#8E8E93;font-size:13px;letter-spacing:.04em">批量加解密工具 · 开发者：审计部天津分部</footer>
+
+<div class="toast" id="toast"></div>
+
+<!-- 确认弹窗 -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <div class="modal-icon" id="modalIcon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01"/><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg></div>
+    <h3 id="modalTitle">确认操作</h3><p id="modalDesc"></p>
+    <div class="modal-actions"><button class="btn btn-ghost" id="modalCancel">取消</button><button class="btn btn-primary" id="modalConfirm">确认</button></div>
+  </div>
+</div>
+
+<script src="/app.js"></script>
+</body>
+</html>

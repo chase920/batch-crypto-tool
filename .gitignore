@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+.batch-crypto/
+keylist-journal.jsonl
+journal.key
+*.benc_tmp
+*.benc_backup
+*.benc_part
+dist/
+# 二进制包与密码清单不进仓库
+*.exe
+*.deb
+*.zip
+密码清单*
+keylist*.json
+keylist*.csv
+.env

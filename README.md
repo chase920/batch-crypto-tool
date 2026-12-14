@@ -1,1 +1,34 @@
-# batch-crypto-tool
+# 批量加解密工具
+
+双平台（Windows / UOS）批量文档加密/解密工具，本地 Web 界面，完全离线运行。
+
+**开发者：审计部天津分部**
+
+## 设计原则
+
+被加密的文件无论何时都应仅用密码单独打开，不应还要用本工具才能解密读取：
+
+- 原生打开密码、格式不变：OOXML（xlsx/docx/pptx 等）、PDF、XLS/ET（BIFF FilePass，最长 15 位）、ZIP 容器原地 AES 条目密码
+- 转换后原生密码：CSV/TSV 转同名加密 XLSX；文本伪装的 XLS/ET 转同名加密 XLSX；gz/tar 家族转 AES 密码 ZIP
+- 打包 AES 密码 ZIP：doc/ppt/wps/txt/ODF/图片音视频/7z/rar 等无原生密码格式
+- 旧版原地密文与旧密码清单仍可解密
+
+## 安全
+
+- 本地服务带每启动随机令牌，校验 Host/Origin/Content-Type
+- 密码日志 AES-256-GCM 加密落盘，日志写入失败时禁止加密
+- 写入统一走备份→原子写→校验→失败恢复
+
+## 结构
+
+- `app.py` 后端服务
+- `core/crypto_core.py` 加解密核心
+- `web/` 前端（Apple 毛玻璃风格）
+- `tests/test_regressions.py` 回归测试（21 项）
+- `build/` 打包脚本（注入原 PyInstaller 包，保留原 bootloader）
+
+## 测试
+
+```bash
+BENC_JOURNAL=/tmp/journal.jsonl python tests/test_regressions.py
+```

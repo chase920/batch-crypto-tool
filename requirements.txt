@@ -1,0 +1,8 @@
+# 与双平台包内嵌版本对齐（UOS Python 3.8 / Windows Python 3.11）
+cryptography==41.0.7
+msoffcrypto-tool>=5.0,<7.0
+pypdf>=3.0,<8.0
+pyzipper>=0.3,<1.0
+openpyxl>=3.0,<4.0
+olefile>=0.46,<1.0
+xlrd==2.0.1
