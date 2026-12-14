@@ -642,11 +642,12 @@ def test_wrong_zip_password_preserves_existing_destination():
     sentinel = b'PREVIOUS_VALID_OUTPUT'
     with open(out, 'wb') as f:
         f.write(sentinel)
+    failed = False
     try:
         cc.decrypt_zip(zpath, out, 'DefinitelyWrongPassword')
-        raise AssertionError('错误密码不应解密成功')
     except Exception:
-        pass
+        failed = True
+    assert failed, '错误密码不应解密成功'
     assert open(out, 'rb').read() == sentinel
     assert not os.path.exists(out + '.benc_tmp')
 
@@ -658,11 +659,12 @@ def test_truncated_zip_preserves_destination_and_cleans_temp():
     sentinel = b'KEEP_EXISTING_FILE'
     with open(out, 'wb') as f:
         f.write(sentinel)
+    failed = False
     try:
         cc.decrypt_zip(p, out, 'AnyPassword123')
-        raise AssertionError('损坏 ZIP 不应解密成功')
     except Exception:
-        pass
+        failed = True
+    assert failed, '损坏 ZIP 不应解密成功'
     assert open(p, 'rb').read() == original
     assert open(out, 'rb').read() == sentinel
     assert not os.path.exists(out + '.benc_tmp')
