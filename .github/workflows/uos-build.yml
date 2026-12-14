@@ -47,7 +47,7 @@ jobs:
               curl -fL https://www.openssl.org/source/openssl-3.5.10.tar.gz -o openssl-3.5.10.tar.gz
               tar -xzf openssl-3.5.10.tar.gz
               cd openssl-3.5.10
-              ./Configure linux-x86_64 --prefix=/opt/openssl --openssldir=/opt/openssl/ssl no-shared zlib
+              ./Configure linux-x86_64 --prefix=/opt/openssl --libdir=lib --openssldir=/opt/openssl/ssl no-shared zlib
               make -j2
               make install_sw
               cd /tmp
