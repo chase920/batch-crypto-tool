@@ -26,7 +26,7 @@
 - `app.py` 后端服务
 - `core/crypto_core.py` 加解密核心
 - `web/` 前端（Apple 毛玻璃风格）
-- `tests/test_regressions.py` 回归测试（22 项）
+- `tests/test_regressions.py` 回归测试（31 项）
 - `build/` 打包脚本（注入原 PyInstaller 包，保留原 bootloader）
 
 ## 测试
