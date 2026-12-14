@@ -177,7 +177,7 @@ def _is_pdf_encrypted(path):
             size = f.tell()
             f.seek(max(0, size - 2 * 1024 * 1024))
             tail = f.read()
-        return bool(re.search(rb'/Encrypt\\b', tail))
+        return bool(re.search(rb'/Encrypt\b', tail))
     except Exception:
         return False
 
