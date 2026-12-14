@@ -1,5 +1,7 @@
-//! Rust rewrite foundation. No file format is advertised as supported until
-//! its compatibility and round-trip tests exist.
+//! Rust rewrite foundation. File-format support is intentionally not
+//! advertised until real compatibility and round-trip tests exist.
+
+pub mod safe_fs;
 
 use sha2::{Digest, Sha256};
 use std::io::{self, Read};
@@ -19,6 +21,7 @@ pub fn sha256_reader<R: Read>(mut reader: R) -> io::Result<[u8; 32]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
     fn hashes_streamed_content() {
         let digest = sha256_reader(&b"abc"[..]).expect("hash should succeed");
