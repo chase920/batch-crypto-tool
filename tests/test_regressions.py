@@ -854,6 +854,29 @@ def test_small_aes_zip_hides_plaintext_crc():
         assert archive.read(info) == b'AAAA'
 
 
+
+def test_tar_archive_duplicate_member_names_roundtrip():
+    # ZIP 允许重复条目名；必须按 ZipInfo 读取每个独立成员，不能总读到最后一个。
+    import tarfile
+    path = os.path.join(TMP, 'duplicate-members.tar')
+    with tarfile.open(path, 'w') as archive:
+        for payload in (b'first-version', b'second-version'):
+            info = tarfile.TarInfo('duplicate.txt')
+            info.size = len(payload)
+            archive.addfile(info, io.BytesIO(payload))
+    password = 'DuplicateMembersPassword123'
+    zpath = cc.convert_archive_to_encrypted_zip(
+        path, password, remove_source=False)
+    restored_path = cc.decrypt_archive_zip(
+        zpath, password, remove_source=False)
+    assert restored_path
+    with tarfile.open(restored_path, 'r') as restored:
+        members = restored.getmembers()
+        values = [restored.extractfile(member).read() for member in members]
+    assert [m.name for m in members] == ['duplicate.txt', 'duplicate.txt']
+    assert values == [b'first-version', b'second-version']
+
+
 if __name__ == '__main__':
     tests = [v for k, v in sorted(globals().items())
              if k.startswith('test_')]
