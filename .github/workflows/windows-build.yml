@@ -42,7 +42,7 @@ jobs:
 
       - name: Run regression tests
         env:
-          BENC_JOURNAL: ${{ runner.temp }}\benc-test-journal.jsonl
+          BENC_JOURNAL: ${{ runner.temp }}\benc-test\benc-test-journal.jsonl
         run: python tests/test_regressions.py
 
   build-windows:
