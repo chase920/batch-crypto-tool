@@ -91,7 +91,7 @@ jobs:
           EOF
           cat > "$PKG/DEBIAN/control" <<'EOF'
           Package: batch-crypto-tool
-          Version: 2.6.0
+          Version: 2.7.0
           Section: utils
           Priority: optional
           Architecture: amd64
@@ -101,14 +101,14 @@ jobs:
            UOS amd64 standalone desktop application.
           EOF
           dpkg-deb --build --root-owner-group "$PKG" \
-            "$GITHUB_WORKSPACE/batch-crypto-tool_2.6.0_amd64.deb"
+            "$GITHUB_WORKSPACE/batch-crypto-tool_2.7.0_amd64.deb"
           mkdir -p "$GITHUB_WORKSPACE/uos-portable"
           cp source/dist/batch-crypto-uos "$GITHUB_WORKSPACE/uos-portable/"
           cat > "$GITHUB_WORKSPACE/uos-portable/README.txt" <<'EOF'
-          批量加解密工具 2.6.0（统信 UOS amd64）
+          批量加解密工具 2.7.0（统信 UOS amd64）
           
-          推荐安装：双击 batch-crypto-tool_2.6.0_amd64.deb，或执行：
-            sudo apt install ./batch-crypto-tool_2.6.0_amd64.deb
+          推荐安装：双击 batch-crypto-tool_2.7.0_amd64.deb，或执行：
+            sudo apt install ./batch-crypto-tool_2.7.0_amd64.deb
           
           安装后可从应用菜单启动“批量加解密工具”。
           便携版：给 batch-crypto-uos 添加可执行权限后双击运行。
@@ -117,21 +117,21 @@ jobs:
           请使用支持 AES ZIP 的 7-Zip/其他兼容压缩软件输入密码解压。
           开发者：审计部天津分部
           EOF
-          tar -czf "$GITHUB_WORKSPACE/batch-crypto-tool_2.6.0_UOS_amd64_portable.tar.gz" \
+          tar -czf "$GITHUB_WORKSPACE/batch-crypto-tool_2.7.0_UOS_amd64_portable.tar.gz" \
             -C "$GITHUB_WORKSPACE" uos-portable
 
       - name: Verify Debian package
         run: |
-          dpkg-deb --info batch-crypto-tool_2.6.0_amd64.deb
-          test -s batch-crypto-tool_2.6.0_amd64.deb
-          test -s batch-crypto-tool_2.6.0_UOS_amd64_portable.tar.gz
+          dpkg-deb --info batch-crypto-tool_2.7.0_amd64.deb
+          test -s batch-crypto-tool_2.7.0_amd64.deb
+          test -s batch-crypto-tool_2.7.0_UOS_amd64_portable.tar.gz
 
       - name: Upload UOS packages
         uses: actions/upload-artifact@v4
         with:
           name: 批量加解密工具-UOS-amd64
           path: |
-            batch-crypto-tool_2.6.0_amd64.deb
-            batch-crypto-tool_2.6.0_UOS_amd64_portable.tar.gz
+            batch-crypto-tool_2.7.0_amd64.deb
+            batch-crypto-tool_2.7.0_UOS_amd64_portable.tar.gz
           if-no-files-found: error
           retention-days: 30
