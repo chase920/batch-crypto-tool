@@ -29,13 +29,13 @@ Rust 工作分支：`rust-tauri-rewrite-v2`
 | CSV 精度及明文跳过 | CSV fidelity checks | 未实现 |
 | GBK ZIP 文件名/tar 符号链接 | ZIP name decoding, tar conversion | 未实现 |
 | AES-GCM 密码日志/恢复 | journal encryption and recovery | 未实现 |
-| 流式加密文件格式 | `encrypt_file`, `decrypt_file` | 未实现 |
+| 流式加密文件格式 | `encrypt_file`, `decrypt_file` | 已实现 BENC1F1E v2 流式加密、v1 GCM/v2 解密；跨语言实测待补 |
 
 ## 当前 Rust 基础能力
 
 - 流式 SHA-256：`sha256_reader`。
 - 安全新文件写入：`safe_fs::write_new_atomically`，先同目录临时写入、同步，再以 no-clobber 方式提交。
-- 流式复制：`safe_fs::copy_new_atomically`。
+- 流式复制：`safe_fs::copy_new_atomically`。\n- BENC1F1E：新加密采用与 Python 一致的 PBKDF2-HMAC-SHA256 + AES-256-CTR + HMAC-SHA256 v2；兼容读取旧 AES-256-GCM v1 和流式 v2。
 - 目标已存在时拒绝覆盖；写入失败不发布半成品。
 - 不主动删除源文件；源文件删除必须由上层在完整验证成功后显式决定。
 
