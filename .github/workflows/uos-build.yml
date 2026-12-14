@@ -38,7 +38,19 @@ jobs:
             quay.io/pypa/manylinux2014_x86_64 \
             /bin/bash -lc '
               set -eux
-              PY=/opt/python/cp39-cp39/bin/python
+              # Build a dedicated shared CPython inside the manylinux2014/glibc 2.17
+              # container. The resulting PyInstaller onefile binary embeds Python;
+              # target UOS machines do not need any system Python installation.
+              yum install -y zlib-devel bzip2-devel libffi-devel readline-devel sqlite-devel openssl-devel
+              cd /tmp
+              curl -fL https://www.python.org/ftp/python/3.9.25/Python-3.9.25.tgz -o Python-3.9.25.tgz
+              tar -xzf Python-3.9.25.tgz
+              cd Python-3.9.25
+              ./configure --prefix=/opt/python-uos --enable-shared --with-ensurepip=install \\
+                LDFLAGS="-Wl,-rpath,/opt/python-uos/lib"
+              make -j2
+              make install
+              PY=/opt/python-uos/bin/python3.9
               "${PY}" -m pip install --upgrade "pip<25"
               "${PY}" -m pip install -r requirements.txt
               "${PY}" -m pip install xlwt "pyinstaller==6.11.1"
