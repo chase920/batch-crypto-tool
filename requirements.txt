@@ -1,9 +1,8 @@
 # 与双平台包内嵌版本对齐（UOS/Windows Python 3.11）
 cryptography==51.0.1
 cffi>=2.0,<3.0
-# Keep the Office crypto engine deterministic across bundled runtimes.
-msoffcrypto-tool==6.1.2; python_version >= "3.11"
-msoffcrypto-tool==5.4.2; python_version < "3.11"
+# Both Windows and UOS bundle CPython 3.11; keep Office crypto identical.
+msoffcrypto-tool==6.1.2
 pypdf==6.21.4
 pyzipper==0.4.0
 openpyxl>=3.0,<4.0
