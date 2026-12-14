@@ -144,7 +144,8 @@ def test_table_title_matching():
                                     sheet_index=0, header_row=1)
     assert matched['mode'] == 'title', matched
     assert matched['sheet'] == '清单'
-    assert rows and rows[0]['full'] == target, rows
+    assert rows and os.path.normcase(os.path.normpath(rows[0]['full'])) == \
+        os.path.normcase(os.path.normpath(target)), (rows, target)
 
 
 def test_table_full_path_title():
@@ -158,7 +159,9 @@ def test_table_full_path_title():
     wb.save(table)
     rows, matched = app.parse_excel(table, 9, 10, 0, 1)
     assert matched['mode'] == 'title'
-    assert rows[0]['name'] == 'a.csv' and rows[0]['full'] == target
+    assert rows[0]['name'] == 'a.csv' and \
+        os.path.normcase(os.path.normpath(rows[0]['full'])) == \
+        os.path.normcase(os.path.normpath(target)), (rows, target)
 
 
 def test_folder_random_batch_all_files():
