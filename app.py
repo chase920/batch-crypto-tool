@@ -1252,6 +1252,10 @@ class Handler(BaseHTTPRequestHandler):
                     'current_total_bytes', 'last_progress_at', 'cancelled')}
                 body['logs'] = [x for x in TASK['logs'] if x['seq'] > after]
                 body['log_seq'] = LOG_SEQ
+                body['stalled'] = bool(
+                    TASK['running'] and TASK.get('current_total_bytes', 0) > 0
+                    and TASK.get('last_progress_at')
+                    and time.time() - TASK['last_progress_at'] > 120)
             return self._send(200, body)
         return self._send(404, {'ok': False, 'error': 'not found'})
 
