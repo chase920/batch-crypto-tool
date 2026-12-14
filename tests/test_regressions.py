@@ -118,8 +118,8 @@ def test_keylist_import_marks_encrypted():
     for content in (json.dumps({'items': items}),
                     '序号,文件名,加密方式,密码,原始完整路径,本机明文路径,'
                     '本机密文路径,大小(字节),加密时间\r\n'
-                    '1,list.csv,转XLSX原生密码,ListPw123,%s,%s,%s,8,2026-01-01\r\n'
-                    % (p, p, os.path.splitext(p)[0] + '.xlsx')):
+                    '1,list.csv,zip,ListPw123,%s,%s,%s,8,2026-01-01\r\n'
+                    % (p, p, p + '.zip')):
         handler._json_body = lambda c=content: {'content': c}
         handler.api_import_keylist()
         assert captured['rows'][0]['encrypted'] is True, captured
