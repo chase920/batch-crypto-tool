@@ -829,6 +829,10 @@ def _run_one(item, mode, mode_cn, password, suffix, auto_delete,
     name = item.get('name') or safe_basename(raw_full)
     display = item.get('display') or name
     method = resolve_method(item, raw_full or name)
+    # 加密时不沿用旧清单中的 CSV/XLS/ET 转换方式，统一走 AES ZIP 新规则。
+    if mode == 'encrypt' and crypto_core.ext_of(name) in (
+            crypto_core.CSV_EXTS | crypto_core.LEGACY_XLS | crypto_core.ET_EXTS):
+        method = 'zip'
     plain_path, enc_path = resolve_paths(
         item, mode, suffix, root_dir, old_prefix, new_prefix,
         convert_slash, method)
