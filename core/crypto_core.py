@@ -60,10 +60,11 @@ def file_kind(path):
     ext = ext_of(path)
     if ext in OFFICE_OOXML or ext in PDF_EXTS:
         return 'office'
-    # CSV/TSV 与 BIFF8 XLS/XLT、WPS ET/ETT 不再转制或使用旧式短密码：
-    # 统一封装 AES-256 ZIP，保留原始字节并支持任意长度密码。
-    if ext in CSV_EXTS or ext in LEGACY_XLS or ext in ET_EXTS:
+    # CSV/TSV 使用 AES ZIP；旧版 XLS/XLT 转为带 Office 打开密码的 XLSX。
+    if ext in CSV_EXTS or ext in ET_EXTS:
         return 'zip'
+    if ext in LEGACY_XLS:
+        return 'office'
     if ext in LEGACY_DOCS and (_sniff_kind(path) == 'zip'
                                or is_office_encrypted(path)):
         # docx/pptx 内容改名的 .doc/.ppt：OOXML 原生打开密码
@@ -198,15 +199,18 @@ def encrypt_office_inplace(path, password, remove_source=True):
         raise ValueError('密码不能为空')
     if is_pdf(path):
         return _encrypt_pdf_inplace(path, password)
-    if is_legacy_xls(path) or ext_of(path) in ET_EXTS:
+    if is_legacy_xls(path):
+        if _sniff_kind(path) == 'ole':
+            return encrypt_legacy_xls_as_xlsx(path, password, remove_source)
+        if _sniff_kind(path) == 'text':
+            return encrypt_text_table_as_xlsx(path, password, remove_source)
+        raise ValueError('无法识别该 XLS 文件结构，未修改原文件')
+    if ext_of(path) in ET_EXTS:
         kind = _sniff_kind(path)
         if kind == 'ole':
-            # 真 BIFF8 XLS/ET：FilePass 原生打开密码
             return encrypt_xls_inplace(path, password)
         if kind == 'text':
-            # 伪 xls（HTML/XML/CSV 文本改名）：转同名加密 xlsx
             return encrypt_text_table_as_xlsx(path, password, remove_source)
-        # PK：xlsx 内容改名，走 OOXML 原生密码原地加密
     import msoffcrypto
     with open(path, 'rb') as f:
         office = msoffcrypto.OfficeFile(f)
@@ -1738,6 +1742,82 @@ def _text_table_sheets(path):
             '文件不是 OLE2 结构，也未解析出表格内容；'
             '请用 WPS 打开后另存为 xlsx 再加密')
     return sheets
+
+
+def encrypt_legacy_xls_as_xlsx(src_path, password, remove_source=True):
+    """将二进制 XLS/XLT 转为 XLSX，并使用 Office 打开密码加密。
+
+    XLS 97-2003 的旧式 FilePass 密码有 15 字符上限，因此新版不再写入
+    旧式 XLS 密码，而是转换为 OOXML 后使用 msoffcrypto 加密。
+    """
+    import xlrd
+    import openpyxl
+    import msoffcrypto
+    if not password:
+        raise ValueError('密码不能为空')
+    with open(src_path, 'rb') as f:
+        raw = f.read()
+    book = xlrd.open_workbook(file_contents=raw, formatting_info=False)
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+    wb.properties.keywords = 'BENC_XLS_ORIGIN:%s' % (
+        ext_of(src_path).lstrip('.') or 'xls')
+    wb.properties.category = 'BatchCryptoTool'
+    for si in range(book.nsheets):
+        src_sheet = book.sheet_by_index(si)
+        title = (src_sheet.name or ('Sheet%d' % (si + 1)))[:31]
+        # Excel 工作表名称不能包含这些字符，也不能重复。
+        title = re.sub(r'[\\/*?:\\[\\]]', '_', title).strip("'") or ('Sheet%d' % (si + 1))
+        base, n = title, 1
+        while title in wb.sheetnames:
+            suffix = '_%d' % n
+            title = base[:31-len(suffix)] + suffix
+            n += 1
+        ws = wb.create_sheet(title)
+        for row_idx in range(src_sheet.nrows):
+            for col_idx in range(src_sheet.ncols):
+                cell = src_sheet.cell(row_idx, col_idx)
+                value = cell.value
+                if cell.ctype == xlrd.XL_CELL_DATE:
+                    value = xlrd.xldate.xldate_as_datetime(value, book.datemode)
+                elif cell.ctype == xlrd.XL_CELL_BOOLEAN:
+                    value = bool(value)
+                elif cell.ctype == xlrd.XL_CELL_ERROR:
+                    value = xlrd.error_text_from_code.get(value, '#VALUE!')
+                elif cell.ctype in (xlrd.XL_CELL_EMPTY, xlrd.XL_CELL_BLANK):
+                    value = None
+                ws.cell(row=row_idx + 1, column=col_idx + 1, value=value)
+    out_path = os.path.splitext(src_path)[0] + '.xlsx'
+    if os.path.exists(out_path):
+        raise ValueError('同名 XLSX 已存在：%s' % os.path.basename(out_path))
+    plain_buf = io.BytesIO()
+    wb.save(plain_buf)
+    office = msoffcrypto.OfficeFile(io.BytesIO(plain_buf.getvalue()))
+    encrypted = io.BytesIO()
+    office.encrypt(password, encrypted)
+    check = msoffcrypto.OfficeFile(io.BytesIO(encrypted.getvalue()))
+    check.load_key(password=password)
+    verified = io.BytesIO()
+    check.decrypt(verified)
+    # 确认解密结果是可读取的 OOXML 工作簿，再落盘。
+    openpyxl.load_workbook(io.BytesIO(verified.getvalue()), read_only=True).close()
+    _atomic_write(out_path, encrypted.getvalue())
+    if not is_office_encrypted(out_path):
+        try:
+            os.remove(out_path)
+        except OSError:
+            pass
+        raise IOError('XLS 转 XLSX 加密校验失败，原件已保留')
+    if remove_source:
+        try:
+            os.remove(src_path)
+        except OSError as exc:
+            try:
+                os.remove(out_path)
+            except OSError:
+                pass
+            raise IOError('无法移除原始 XLS，已撤销加密输出：%s' % exc)
+    return ('xlsx', out_path)
 
 
 def encrypt_text_table_as_xlsx(src_path, password, remove_source=True):
