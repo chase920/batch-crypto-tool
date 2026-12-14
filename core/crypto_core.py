@@ -200,10 +200,45 @@ def encrypt_office_inplace(path, password, remove_source=True):
     if is_pdf(path):
         return _encrypt_pdf_inplace(path, password)
     if is_legacy_xls(path):
-        if _sniff_kind(path) == 'ole':
+        kind = _sniff_kind(path)
+        if kind == 'ole':
             return encrypt_legacy_xls_as_xlsx(path, password, remove_source)
-        if _sniff_kind(path) == 'text':
+        if kind == 'text':
             return encrypt_text_table_as_xlsx(path, password, remove_source)
+        if kind == 'zip':
+            import msoffcrypto
+            with open(path, 'rb') as source:
+                office = msoffcrypto.OfficeFile(source)
+                if office.is_encrypted():
+                    raise ValueError('文件已经是加密的 Office 文档')
+                encrypted = io.BytesIO()
+                office.encrypt(password, encrypted)
+            out_path = os.path.splitext(path)[0] + '.xlsx'
+            if os.path.exists(out_path):
+                raise ValueError('同名 XLSX 已存在：%s' % os.path.basename(out_path))
+            check = msoffcrypto.OfficeFile(io.BytesIO(encrypted.getvalue()))
+            check.load_key(password=password)
+            verified = io.BytesIO()
+            check.decrypt(verified)
+            import openpyxl
+            openpyxl.load_workbook(io.BytesIO(verified.getvalue()), read_only=True).close()
+            _atomic_write(out_path, encrypted.getvalue())
+            if not is_office_encrypted(out_path):
+                try:
+                    os.remove(out_path)
+                except OSError:
+                    pass
+                raise IOError('XLSX 加密校验失败，原件已保留')
+            if remove_source:
+                try:
+                    os.remove(path)
+                except OSError as exc:
+                    try:
+                        os.remove(out_path)
+                    except OSError:
+                        pass
+                    raise IOError('无法移除原始 XLS，已撤销加密输出：%s' % exc)
+            return ('xlsx', out_path)
         raise ValueError('无法识别该 XLS 文件结构，未修改原文件')
     if ext_of(path) in ET_EXTS:
         kind = _sniff_kind(path)
