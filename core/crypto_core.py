@@ -58,11 +58,11 @@ def ext_of(path):
 
 def file_kind(path):
     ext = ext_of(path)
-    if ext in OFFICE_OOXML or ext in PDF_EXTS or ext in ET_EXTS:
+    if ext in OFFICE_OOXML or ext in PDF_EXTS:
         return 'office'
-    # CSV/TSV 与旧式 XLS/XLT 不再转制为 XLSX：
-    # 统一封装为 AES-256 ZIP，保留原始字节、原扩展名并支持任意长度密码。
-    if ext in CSV_EXTS or ext in LEGACY_XLS:
+    # CSV/TSV 与 BIFF8 XLS/XLT、WPS ET/ETT 不再转制或使用旧式短密码：
+    # 统一封装 AES-256 ZIP，保留原始字节并支持任意长度密码。
+    if ext in CSV_EXTS or ext in LEGACY_XLS or ext in ET_EXTS:
         return 'zip'
     if ext in LEGACY_DOCS and (_sniff_kind(path) == 'zip'
                                or is_office_encrypted(path)):
