@@ -720,7 +720,10 @@ def test_pdf_encryption_fallback_when_parser_fails():
     pypdf.PdfReader = BrokenReader
     try:
         assert cc._is_pdf_encrypted(encrypted) is True
+        assert cc.is_office_encrypted(encrypted) is True
+        assert cc.detect_file(encrypted)['encrypted'] is True
         assert cc._is_pdf_encrypted(plain) is False
+        assert cc.detect_file(plain)['encrypted'] is False
     finally:
         pypdf.PdfReader = original_reader
 
