@@ -7,6 +7,7 @@ Rust 工作分支：`rust-tauri-rewrite-v2`
 
 | Python 回归场景 | Python 核心入口/行为 | Rust 状态 |
 |---|---|---|
+| 内容签名分发（BENC1F1E/WinZip AES） | `file_dispatch::encrypt_path`, `decrypt_path`, `detect_container` | 已实现扩展名加密路由、容器签名解密识别、未知格式拒绝；覆盖 CSV 与通用文件往返测试，等待 Windows/Linux CI 验证 |
 | CSV/TSV AES ZIP 原始字节往返 | `encrypt_zip`, `decrypt_zip`, `zip_inner_names` | 已实现 `csv_tsv` 业务 API：同目录 `.zip`、WinZip AES-256、原始字节无损往返、保留源文件、拒绝覆盖；单测覆盖 BOM/CRLF/控制字节、错误密码和目标冲突；Python pyzipper 双向 CI 通过 |
 | XLS 转 XLSX 原生密码 | `encrypt_legacy_xls_as_xlsx` | 未实现 |
 | 随机密码覆盖旧值 | `app.run_task` password generation | 未实现 |
