@@ -68,7 +68,7 @@
                 <div class="inline-row"><input type="text" id="folderPath" placeholder="如 D:\待加密 或 /home/user/files"><button class="btn btn-ghost btn-sm" onclick="scanFolderPath()">扫描</button></div>
               </div>
               <label class="switch-row"><span>包含所有子文件夹（递归）</span><input type="checkbox" id="folderRecursive" checked><span class="switch"></span></label>
-              <div class="note" id="folderNote" style="margin-top:8px">选择文件夹后自动列出文件：xlsx/docx/pptx/pdf 等使用原生打开密码；CSV/TSV/XLS/XLT/ET/ETT 使用 AES-256 密码 ZIP，保留原始格式和内容；其他无原生密码格式按类型打包或转换为密码 ZIP。CSV/TSV/XLS/XLT/ET/ETT 加密校验成功后会强制删除明文原件。</div>
+              <div class="note" id="folderNote" style="margin-top:8px">选择文件夹后自动列出文件：DOCX/DOCM、XLSX/XLSM、PPTX/PPTM 等现代 Office 文档和 PDF 使用原生打开密码；旧 XLS/XLT 转换为带打开密码的 XLSX；CSV/TSV 使用 AES-256 密码 ZIP，保留原始字节；DOC/PPT/WPS、ODT/ODS/ODP、RTF、TXT 及其他不支持原生密码的格式使用 AES-256 密码 ZIP。CSV/TSV/XLS/XLT 加密校验成功后会移除明文原件。</div>
             </div>
 
             <div class="src-pane hidden" id="srcFiles">
@@ -131,7 +131,7 @@
             </div>
             <div class="field" style="margin-top:14px"><label>密码 ZIP 后缀（仅其他文件打包时）</label><input type="text" id="suffix" value=".zip" placeholder=".zip"><small>zip 原地加密码与 gz/tar 转同名 zip 不使用后缀；打包为密码 zip 的文件（doc/txt/7z/rar 等）使用此后缀，默认 .zip</small></div>
             <label class="switch-row"><span>完成后删除源文件（加密删原件 / 解密删密文）</span><input type="checkbox" id="autoDelete"><span class="switch"></span></label>
-            <div class="note">安全规则：CSV/TSV/XLS/XLT/ET/ETT 加密并校验成功后，无论上方“删除源文件”开关是否勾选，都会删除明文原件；解密时恢复原始格式。AES ZIP 建议使用 7-Zip 或 WinRAR 解压。</div>
+            <div class="note">安全规则：CSV/TSV 直接加密打包，XLS/XLT 转换为加密 XLSX；校验成功后移除原始明文文件。AES ZIP 建议使用 7-Zip 或 WinRAR 解压。</div>
              <div class="hint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01"/><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg><span>随机密码与单文件独立密码加密完成后，将强制导出清单。密码丢失无法找回。</span></div>
           </div>
         </div>
