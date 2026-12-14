@@ -2,6 +2,7 @@
 //! advertised until real compatibility and round-trip tests exist.
 
 pub mod safe_fs;
+pub mod legacy_container;
 
 use sha2::{Digest, Sha256};
 use std::io::{self, Read};
