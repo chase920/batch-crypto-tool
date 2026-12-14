@@ -1,0 +1,48 @@
+# Python → Rust 行为迁移矩阵
+
+基准分支：`python-final-backup-2026-12-14`
+Rust 工作分支：`rust-tauri-rewrite-v2`
+
+本表按 Python `tests/test_regressions.py` 的 23 个回归测试和 `core/crypto_core.py` 的核心函数建立。标记为“未实现”的功能不得在新 UI 中显示为已支持。
+
+| Python 回归场景 | Python 核心入口/行为 | Rust 状态 |
+|---|---|---|
+| CSV AES ZIP 原始字节往返 | `encrypt_zip`, `decrypt_zip`, `zip_inner_names` | 未实现 |
+| XLS 转 XLSX 原生密码 | `encrypt_legacy_xls_as_xlsx` | 未实现 |
+| 随机密码覆盖旧值 | `app.run_task` password generation | 未实现 |
+| PDF 加密状态识别/重复跳过 | `_encrypt_pdf_inplace`, `_is_pdf_encrypted`, `detect_file` | 未实现 |
+| ZIP 后缀解密还原 | `encrypt_zip`, `decrypt_zip` | 未实现 |
+| 密码清单导入状态 | `detect_file`, key-list import | 未实现 |
+| 自查表标题匹配 | `app.parse_excel` | 未实现 |
+| 自查表完整路径识别 | `app.parse_excel` | 未实现 |
+| 文件夹批量随机密码/坏条目继续 | `app.scan_folder`, `app.run_task` | 未实现 |
+| 扫描识别已加密文件 | `detect_file`, `is_protected` | 未实现 |
+| ZIP 原位 AES 加密 | `encrypt_zip_inplace`, `decrypt_zip_inplace` | 未实现 |
+| 7z/RAR AES ZIP 封装 | archive wrapping in `app.py` | 未实现 |
+| ET 文件 AES ZIP 往返 | `encrypt_zip`, `decrypt_zip` | 未实现 |
+| 多流 OLE ET 字节保真 | `_ole_collect`, `_cfb_build` | 未实现 |
+| CSV 扫描解密还原 | ZIP origin metadata | 未实现 |
+| 同名文件冲突保护 | `available_output_path`, safe writes | 基础文件层已实现 |
+| 伪 XLS/HTML/XML 转换 | `_sniff_kind`, `_text_table_sheets` | 未实现 |
+| 非法字符 CSV 字节保真/gz/tar | archive conversion helpers | 未实现 |
+| 无原生密码格式封装 | ZIP wrapper | 未实现 |
+| CSV 精度及明文跳过 | CSV fidelity checks | 未实现 |
+| GBK ZIP 文件名/tar 符号链接 | ZIP name decoding, tar conversion | 未实现 |
+| AES-GCM 密码日志/恢复 | journal encryption and recovery | 未实现 |
+| 流式加密文件格式 | `encrypt_file`, `decrypt_file` | 未实现 |
+
+## 当前 Rust 基础能力
+
+- 流式 SHA-256：`sha256_reader`。
+- 安全新文件写入：`safe_fs::write_new_atomically`，先同目录临时写入、同步，再以 no-clobber 方式提交。
+- 流式复制：`safe_fs::copy_new_atomically`。
+- 目标已存在时拒绝覆盖；写入失败不发布半成品。
+- 不主动删除源文件；源文件删除必须由上层在完整验证成功后显式决定。
+
+## 下一阶段顺序
+
+1. 修复并稳定 GitHub Actions Rust 测试工作流。
+2. 增加内容探测（PDF/ZIP/OLE/OOXML/文本表格）和未知格式安全处理。
+3. 实现 AES-256-GCM 流式文件容器及密码派生，先建立格式版本、盐、nonce、认证标签和篡改检测测试。
+4. 在容器层验证完成后再做 ZIP/CSV/PDF/Office 的格式适配。
+5. 建立 Python ↔ Rust 交叉解密测试向量。
