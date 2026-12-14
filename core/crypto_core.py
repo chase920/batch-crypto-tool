@@ -180,6 +180,18 @@ def safe_remove(path):
         return False
     return False
 
+def available_output_path(path):
+    """目标已存在时生成不覆盖原件的解密输出名。"""
+    if not os.path.exists(path):
+        return path
+    stem, ext = os.path.splitext(path)
+    candidate = stem + '_解密' + ext
+    index = 2
+    while os.path.exists(candidate):
+        candidate = stem + '_解密%d' % index + ext
+        index += 1
+    return candidate
+
 
 def encrypt_office_inplace(path, password, remove_source=True):
     if not password:
@@ -226,10 +238,7 @@ def decrypt_office_inplace(path, password, remove_source=True):
         xls_ext = _xls_origin_marker(buf.getvalue())
         if xls_ext:
             out_path = os.path.splitext(path)[0] + '.' + xls_ext
-            if os.path.exists(out_path):
-                raise ValueError(
-                    '同名 %s 已存在，未覆盖；请先移走后重试'
-                    % os.path.basename(out_path))
+            out_path = available_output_path(out_path)
             _xlsx_bytes_to_html_xls(buf.getvalue(), out_path)
             if remove_source:
                 os.remove(path)
@@ -238,10 +247,7 @@ def decrypt_office_inplace(path, password, remove_source=True):
         if marker:
             delimiter, orig_ext, meta = marker
             csv_path = os.path.splitext(path)[0] + '.' + orig_ext
-            if os.path.exists(csv_path):
-                raise ValueError(
-                    '同名 %s 已存在，未覆盖；请先移走后重试'
-                    % os.path.basename(csv_path))
+            csv_path = available_output_path(csv_path)
             _xlsx_bytes_to_csv(buf.getvalue(), csv_path, delimiter, meta)
             if remove_source:
                 os.remove(path)
@@ -1601,9 +1607,10 @@ def _xlsx_bytes_to_csv(xlsx_bytes, csv_path, delimiter=None, meta=None):
 
 
 def decrypt_xlsx_as_csv(xlsx_path, csv_path, password):
-    """把本工具由 CSV 转出的加密 .xlsx 还原为 .csv。"""
+    """把本工具旧版由 CSV 转出的加密 .xlsx 还原为 .csv。"""
     if not password:
         raise ValueError('密码不能为空')
+    csv_path = available_output_path(csv_path)
     import msoffcrypto
     with open(xlsx_path, 'rb') as f:
         office = msoffcrypto.OfficeFile(f)
