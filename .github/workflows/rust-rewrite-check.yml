@@ -35,7 +35,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install Python crypto test dependency
-        run: python -m pip install --disable-pip-version-check cryptography
+        run: python -m pip install --disable-pip-version-check cryptography pyzipper
       - name: Run Rust unit and cross-language tests
         shell: bash
         run: |
