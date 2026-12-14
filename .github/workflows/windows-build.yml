@@ -17,7 +17,7 @@ concurrency:
 jobs:
   regression-tests:
     name: Regression tests (Windows / Python 3.11)
-    runs-on: windows-latest
+    runs-on: windows-2022
     steps:
       - name: Download source archive
         shell: pwsh
@@ -47,7 +47,7 @@ jobs:
 
   build-windows:
     name: Build Windows 10/11 x64 EXE
-    runs-on: windows-latest
+    runs-on: windows-2022
     needs: regression-tests
     steps:
       - name: Download source archive
@@ -74,7 +74,7 @@ jobs:
       - name: Build standalone EXE
         shell: pwsh
         run: |
-          python -m PyInstaller --clean --noconfirm --onefile --windowed --name "批量加解密工具" --add-data "web;web" --collect-all cryptography --collect-all msoffcrypto --collect-all pyzipper --collect-all olefile --collect-all openpyxl --collect-all xlrd --collect-all pypdf app.py
+          python -m PyInstaller --clean --noconfirm --onefile --windowed --name "批量加解密工具" --add-data "web;web" --collect-all cryptography --collect-all msoffcrypto --collect-all pyzipper --collect-all pycryptodomex --collect-all olefile --collect-all openpyxl --collect-all xlrd --collect-all pypdf app.py
 
       - name: Verify build output
         shell: pwsh
