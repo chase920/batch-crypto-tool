@@ -781,6 +781,61 @@ def test_small_ooxml_office_encryption_roundtrip():
         assert restored.active['A1'].value == 'mini-stream-boundary'
 
 
+
+def test_zip_slip_entries_are_never_extracted():
+    # 即使归档包含 ../ 与绝对路径条目，本工具也只在 ZIP 内重写，不落地解压。
+    import zipfile
+    path = os.path.join(TMP, 'zip-slip-input.zip')
+    outside_name = os.path.basename(TMP) + '_zip_slip_sentinel.txt'
+    outside = os.path.join(os.path.dirname(TMP), outside_name)
+    if os.path.exists(outside):
+        os.remove(outside)
+    names = ['../' + outside_name, '/absolute/path.txt',
+             'C:/Windows/system.ini', 'normal/../nested.txt']
+    with zipfile.ZipFile(path, 'w') as z:
+        for name in names:
+            z.writestr(name, b'payload')
+    cc.encrypt_zip_inplace(path, 'ZipSlipPassword123')
+    assert cc.is_zip_encrypted(path)
+    cc.decrypt_zip_inplace(path, 'ZipSlipPassword123')
+    assert set(cc.zip_inner_names(path)) == set(names)
+    assert not os.path.exists(outside)
+
+
+def test_wrong_password_zip_inplace_preserves_encrypted_archive():
+    import zipfile
+    path = os.path.join(TMP, 'wrong-password-inplace.zip')
+    with zipfile.ZipFile(path, 'w') as z:
+        z.writestr('payload.txt', b'protected payload')
+    cc.encrypt_zip_inplace(path, 'CorrectInplacePassword123')
+    encrypted = open(path, 'rb').read()
+    failed = False
+    try:
+        cc.decrypt_zip_inplace(path, 'WrongInplacePassword123')
+    except Exception:
+        failed = True
+    assert failed, '错误密码不应移除 ZIP 加密'
+    assert open(path, 'rb').read() == encrypted
+    assert cc.is_zip_encrypted(path)
+    assert not os.path.exists(path + '.benc_tmp')
+
+
+def test_high_compression_ratio_archive_streaming_roundtrip():
+    import zipfile
+    import hashlib as _hashlib
+    payload = b'A' * (8 * 1024 * 1024)
+    path = os.path.join(TMP, 'high-ratio.zip')
+    with zipfile.ZipFile(path, 'w', compression=zipfile.ZIP_DEFLATED) as z:
+        z.writestr('repetitive.bin', payload)
+    cc.encrypt_zip_inplace(path, 'HighRatioPassword123')
+    assert cc.is_zip_encrypted(path)
+    cc.decrypt_zip_inplace(path, 'HighRatioPassword123')
+    with zipfile.ZipFile(path, 'r') as z:
+        restored = z.read('repetitive.bin')
+    assert len(restored) == len(payload)
+    assert _hashlib.sha256(restored).digest() == _hashlib.sha256(payload).digest()
+
+
 if __name__ == '__main__':
     tests = [v for k, v in sorted(globals().items())
              if k.startswith('test_')]
