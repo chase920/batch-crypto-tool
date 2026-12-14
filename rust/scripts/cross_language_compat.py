@@ -76,7 +76,7 @@ def main():
         })
         subprocess.run(
             ["cargo", "test", "--manifest-path", str(ROOT / "rust/Cargo.toml"),
-             "--test", "python_compat", "--", "--nocapture"],
+             "--", "--nocapture"],
             cwd=ROOT, env=env, check=True,
         )
         decrypt_rust_v2(directory / "rust-output" / "rust-v2.enc")
