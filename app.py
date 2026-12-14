@@ -62,7 +62,7 @@ from core import crypto_core  # noqa: E402
 
 PORT = int(os.environ.get('BENC_PORT', '8765'))
 WEB_DIR = os.path.join(BASE_DIR, 'web')
-VERSION = '2.7.0'
+VERSION = '2.8.0'
 
 TASK = {
     'running': False, 'finished': False, 'mode': None, 'total': 0,
@@ -70,6 +70,8 @@ TASK = {
     'logs': [], 'stop_requested': False, 'start_time': None,
     'end_time': None, 'keylist': [], 'pwd_mode': 'manual',
     'task_id': 0, 'results': [], 'keylist_exported': True,
+    'current_bytes': 0, 'current_total_bytes': 0,
+    'last_progress_at': None, 'cancelled': False,
 }
 TASK_LOCK = threading.Lock()
 LOG_SEQ = 0
@@ -560,8 +562,20 @@ def _bump(field):
         TASK[field] += 1
 
 
+def _task_cancel_check():
+    with TASK_LOCK:
+        return bool(TASK.get('stop_requested'))
+
+
+def _task_progress(done, total):
+    with TASK_LOCK:
+        TASK['current_bytes'] = int(done or 0)
+        TASK['current_total_bytes'] = int(total or 0)
+        TASK['last_progress_at'] = time.time()
+
+
 def _encrypt_one(item, row, name, method, src, dst, file_pwd, raw_full,
-                 auto_delete):
+                 auto_delete, cancel_check=None, progress_callback=None):
     if not os.path.exists(src):
         log('第%s行 跳过：源文件不存在 → %s' % (row, src), 'warn')
         _bump('skipped')
@@ -601,7 +615,8 @@ def _encrypt_one(item, row, name, method, src, dst, file_pwd, raw_full,
             _bump('skipped')
             _record_result(row, name, 'skip', '目标密码包已存在')
             return
-        crypto_core.encrypt_zip(src, zip_path, file_pwd)
+        crypto_core.encrypt_zip(src, zip_path, file_pwd, cancel_check,
+                                     progress_callback)
         log('第%s行 加密成功（已打包为 AES 密码 ZIP，打开时弹密码框）：%s'
             % (row, os.path.basename(zip_path)))
         if auto_delete:
@@ -611,7 +626,8 @@ def _encrypt_one(item, row, name, method, src, dst, file_pwd, raw_full,
         # zip 容器原地加条目密码（压缩软件弹密码框）；gz/tar 转
         # AES 密码 ZIP；7z/rar 等整体打包为 AES 密码 ZIP
         if crypto_core.is_zip_container_ext(src):
-            crypto_core.encrypt_zip_inplace(src, file_pwd)
+            crypto_core.encrypt_zip_inplace(src, file_pwd, cancel_check,
+                                              progress_callback)
             log('第%s行 加密成功（ZIP 原地加密码，打开时弹密码框）：%s'
                 % (row, name))
             final_plain, final_enc = src, src
@@ -658,7 +674,8 @@ def _encrypt_one(item, row, name, method, src, dst, file_pwd, raw_full,
             _bump('skipped')
             _record_result(row, name, 'skip', '目标密码包已存在')
             return
-        crypto_core.encrypt_zip(src, dst, file_pwd)
+        crypto_core.encrypt_zip(src, dst, file_pwd, cancel_check,
+                                 progress_callback)
         log('第%s行 加密成功（AES-256 ZIP，已校验内容与原件一致）：%s'
             % (row, os.path.basename(dst)))
         force_remove_plain = crypto_core.ext_of(src) in (
@@ -682,7 +699,8 @@ def _encrypt_one(item, row, name, method, src, dst, file_pwd, raw_full,
             _bump('skipped')
             _record_result(row, name, 'skip', '目标已存在')
             return
-        crypto_core.encrypt_file(src, dst, file_pwd)
+        crypto_core.encrypt_file(src, dst, file_pwd, cancel_check,
+                                  progress_callback)
         log('第%s行 加密成功（旧格式 .enc）：%s' % (row, name))
         if auto_delete and dst != src:
             os.remove(src)
@@ -710,7 +728,7 @@ def _encrypt_one(item, row, name, method, src, dst, file_pwd, raw_full,
 
 
 def _decrypt_one(item, row, name, method, plain_path, enc_path, file_pwd,
-                 auto_delete):
+                 auto_delete, cancel_check=None, progress_callback=None):
     # 以文件实际加密状态校正方式（兼容旧清单：xls 曾记为 inplace 等）
     target = enc_path if os.path.exists(enc_path) else plain_path
     if os.path.exists(target):
@@ -781,7 +799,8 @@ def _decrypt_one(item, row, name, method, plain_path, enc_path, file_pwd,
             wrapped = bool(inner) and len(inner) == 1 and \
                 safe_basename(enc_path) == safe_basename(inner[0]) + '.zip'
             if crypto_core.is_zip_container_ext(enc_path) and not wrapped:
-                crypto_core.decrypt_zip_inplace(enc_path, file_pwd)
+                crypto_core.decrypt_zip_inplace(enc_path, file_pwd, cancel_check,
+                                              progress_callback)
                 plain_path = enc_path
                 log('第%s行 解密成功（已移除 ZIP 密码，文件名不变）：%s'
                     % (row, name))
@@ -796,9 +815,11 @@ def _decrypt_one(item, row, name, method, plain_path, enc_path, file_pwd,
                 plain_path = _strip_one_suffix(enc_path, '.zip')
             # 原件可能由旧版本留下：不覆盖现存明文，改用“_解密”文件名输出。
             plain_path = crypto_core.available_output_path(plain_path)
-            crypto_core.decrypt_zip(enc_path, plain_path, file_pwd)
+            crypto_core.decrypt_zip(enc_path, plain_path, file_pwd, cancel_check,
+                                    progress_callback)
         else:
-            crypto_core.decrypt_file(enc_path, plain_path, file_pwd)
+            crypto_core.decrypt_file(enc_path, plain_path, file_pwd, cancel_check,
+                                     progress_callback)
         log('第%s行 解密成功（还原为）：%s'
             % (row, os.path.basename(plain_path)))
         if auto_delete and os.path.abspath(enc_path) != os.path.abspath(plain_path):
@@ -855,16 +876,19 @@ def _run_one(item, mode, mode_cn, password, suffix, auto_delete,
             'password': file_pwd, 'pwd_mode': pwd_mode,
             'status': 'planned'})
         _encrypt_one(item, row, name, method, plain_path, enc_path,
-                     file_pwd, raw_full, auto_delete)
+                     file_pwd, raw_full, auto_delete, _task_cancel_check,
+                     _task_progress)
     else:
         _decrypt_one(item, row, name, method, plain_path, enc_path,
-                     file_pwd, auto_delete)
+                     file_pwd, auto_delete, _task_cancel_check,
+                     _task_progress)
     return row, name
 
 
 def run_task(files, mode, password, suffix='.zip', auto_delete=False,
              root_dir='', old_prefix='', new_prefix='', convert_slash=False,
              pwd_mode='manual', reset_keylist=True):
+    """批量任务入口：单文件异常隔离，所有退出路径均恢复状态并释放锁。"""
     with TASK_LOCK:
         TASK['task_id'] += 1
         task_id = TASK['task_id']
@@ -874,66 +898,82 @@ def run_task(files, mode, password, suffix='.zip', auto_delete=False,
             'skipped': 0, 'current': '', 'stop_requested': False,
             'start_time': datetime.now().isoformat(),
             'end_time': None, 'pwd_mode': pwd_mode, 'results': [],
+            'current_bytes': 0, 'current_total_bytes': 0,
+            'last_progress_at': time.time(), 'cancelled': False,
         })
         if reset_keylist:
             TASK['keylist'] = []
             TASK['keylist_exported'] = False
     mode_cn = '加密' if mode == 'encrypt' else '解密'
-    log('开始批量%s，共 %d 个文件' % (mode_cn, len(files)))
-    if mode == 'encrypt':
-        log('规则：现代 Office/PDF→原生打开密码；XLS/XLT→转加密 XLSX；CSV/TSV/ET/ETT→AES-256密码ZIP；'
-            'zip→原地加密码；gz/tar→转AES密码zip；其他无原生密码格式→打包AES密码zip')
-    if mode == 'encrypt':
-        log('密码模式：%s' % {
-            'random': '随机密码（每文件独立新生成，24 位）',
-            'single': '单文件单独密码',
-        }.get(pwd_mode, '统一密码'))
-    for item in files:
-        with TASK_LOCK:
-            if TASK['stop_requested']:
-                log('用户请求停止任务', 'warn')
-                break
-        # 单个文件任何环节出错都只记该行失败，绝不中断整批任务
-        #（此前路径解析等环节在 try 之外，异常会让线程静默退出，
-        #  表现为只处理了前面的文件、后面的扫描到了却没加密）
-        row = item.get('row', '?') if isinstance(item, dict) else '?'
-        name = (item.get('name') or '') if isinstance(item, dict) else ''
-        try:
-            row, name = _run_one(item, mode, mode_cn, password, suffix,
-                                 auto_delete, root_dir, old_prefix,
-                                 new_prefix, convert_slash, pwd_mode)
-        except JournalError as e:
-            log('密码日志不可用，已中止整批加密：%s' % e, 'error')
-            _bump('failed')
-            _record_result(row, name or str(row), 'err', str(e))
-            break
-        except Exception as e:
-            log('第%s行 %s失败：%s' % (row, mode_cn, e), 'error')
-            _bump('failed')
-            _record_result(row, name or str(row), 'err', str(e))
-        finally:
-            _bump('done')
-    elapsed = 0
     try:
-        elapsed = (datetime.now()
-                   - datetime.fromisoformat(TASK['start_time'])).total_seconds()
-    except Exception:
-        pass
-    log('批量%s完成：成功 %d，失败 %d，跳过 %d，耗时 %.1f 秒'
-        % (mode_cn, TASK['success'], TASK['failed'], TASK['skipped'], elapsed),
-        'success')
-    with TASK_LOCK:
-        TASK['running'] = False
-        TASK['finished'] = True
-        TASK['current'] = ''
-        TASK['end_time'] = datetime.now().isoformat()
-    if RUN_LOCK.locked():
+        log('开始批量%s，共 %d 个文件' % (mode_cn, len(files)))
+        if mode == 'encrypt':
+            log('规则：现代 Office/PDF→原生打开密码；XLS/XLT→转加密 XLSX；CSV/TSV/ET/ETT→AES-256密码ZIP；'
+                'zip→原地加密码；gz/tar→转AES密码zip；其他无原生密码格式→打包AES密码zip')
+            log('密码模式：%s' % {
+                'random': '随机密码（每文件独立新生成，24 位）',
+                'single': '单文件单独密码',
+            }.get(pwd_mode, '统一密码'))
+        for item in files:
+            if _task_cancel_check():
+                log('用户请求停止任务，已在文件边界安全停止', 'warn')
+                break
+            row = item.get('row', '?') if isinstance(item, dict) else '?'
+            name = (item.get('name') or '') if isinstance(item, dict) else ''
+            with TASK_LOCK:
+                TASK['current_bytes'] = 0
+                TASK['current_total_bytes'] = 0
+                TASK['last_progress_at'] = time.time()
+            try:
+                row, name = _run_one(
+                    item, mode, mode_cn, password, suffix, auto_delete,
+                    root_dir, old_prefix, new_prefix, convert_slash, pwd_mode)
+            except InterruptedError as exc:
+                with TASK_LOCK:
+                    TASK['cancelled'] = True
+                    TASK['stop_requested'] = True
+                log('当前文件已安全中止：%s' % exc, 'warn')
+                _bump('skipped')
+                _record_result(row, name or str(row), 'skip', '用户停止任务')
+                break
+            except JournalError as exc:
+                log('密码日志不可用，已中止整批加密：%s' % exc, 'error')
+                _bump('failed')
+                _record_result(row, name or str(row), 'err', str(exc))
+                break
+            except Exception as exc:
+                log('第%s行 %s失败：%s' % (row, mode_cn, exc), 'error')
+                _bump('failed')
+                _record_result(row, name or str(row), 'err', str(exc))
+            finally:
+                _bump('done')
+    except Exception as exc:
+        log('批量任务发生未处理异常：%s' % exc, 'error')
+    finally:
+        elapsed = 0
         try:
-            RUN_LOCK.release()
-        except RuntimeError:
+            elapsed = (datetime.now()
+                       - datetime.fromisoformat(TASK['start_time'])).total_seconds()
+        except Exception:
             pass
+        with TASK_LOCK:
+            summary = (TASK['success'], TASK['failed'], TASK['skipped'])
+            was_cancelled = bool(TASK.get('cancelled'))
+            TASK['running'] = False
+            TASK['finished'] = True
+            TASK['current'] = ''
+            TASK['current_bytes'] = 0
+            TASK['current_total_bytes'] = 0
+            TASK['end_time'] = datetime.now().isoformat()
+        log('批量%s结束：成功 %d，失败 %d，跳过 %d，耗时 %.1f 秒%s'
+            % (mode_cn, summary[0], summary[1], summary[2], elapsed,
+               '（已停止）' if was_cancelled else ''), 'success')
+        if RUN_LOCK.locked():
+            try:
+                RUN_LOCK.release()
+            except RuntimeError:
+                pass
     return task_id
-
 
 def build_row(idx, path, detect=False):
     path = os.path.abspath(path)
