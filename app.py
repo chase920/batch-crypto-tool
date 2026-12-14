@@ -581,9 +581,8 @@ def _encrypt_one(item, row, name, method, src, dst, file_pwd, raw_full,
             src, file_pwd, remove_source=(auto_delete or
                 crypto_core.ext_of(src) in crypto_core.LEGACY_XLS))
         if isinstance(converted, tuple) and converted[0] == 'xlsx':
-            # 文本型伪 xls/et 转同名加密 xlsx
-            log('第%s行 加密成功（该文件实为文本表格，已转同名 XLSX '
-                '原生打开密码，打开时弹密码框）：%s'
+            # 旧版 XLS/XLT 或文本型伪 XLS 转为标准 XLSX 后加 Office 打开密码
+            log('第%s行 加密成功（已转换为带 Office 打开密码的 XLSX）：%s'
                 % (row, os.path.basename(converted[1])))
             final_plain, final_enc = src, converted[1]
         else:
@@ -608,24 +607,6 @@ def _encrypt_one(item, row, name, method, src, dst, file_pwd, raw_full,
         if auto_delete:
             os.remove(src)
         final_plain, final_enc = src, zip_path
-    elif method == 'csv':
-        if os.path.exists(dst):
-            log('第%s行 跳过：同名 XLSX 已存在 → %s'
-                % (row, os.path.basename(dst)), 'warn')
-            _bump('skipped')
-            _record_result(row, name, 'skip', '同名XLSX已存在')
-            return
-        crypto_core.encrypt_csv_as_xlsx(src, dst, file_pwd)
-        log('第%s行 加密成功（CSV 转 XLSX 原生打开密码，打开时弹密码框）：%s'
-            % (row, os.path.basename(dst)))
-        if auto_delete:
-            try:
-                os.remove(src)
-                log('第%s行 已移除明文 CSV：%s' % (row, name))
-            except Exception as e:
-                log('第%s行 明文 CSV 移除失败（请手动删除）：%s · %s'
-                    % (row, src, e), 'warn')
-        final_plain, final_enc = src, dst
     elif method == 'zip' and dst == src:
         # zip 容器原地加条目密码（压缩软件弹密码框）；gz/tar 转
         # AES 密码 ZIP；7z/rar 等整体打包为 AES 密码 ZIP
