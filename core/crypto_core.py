@@ -1944,9 +1944,7 @@ def decrypt_archive_zip(zip_path, password, remove_source=True):
     import shutil
     import pyzipper
     out_path = os.path.splitext(zip_path)[0] + ext
-    if os.path.exists(out_path):
-        raise ValueError('同名 %s 已存在，未覆盖；请先移走后重试'
-                         % os.path.basename(out_path))
+    out_path = available_output_path(out_path)
     tmp = out_path + '.benc_tmp'
     try:
         with pyzipper.AESZipFile(zip_path) as z:
