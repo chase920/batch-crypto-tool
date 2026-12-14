@@ -85,6 +85,27 @@ def test_random_password_ignores_stale():
     assert t2['success'] == 1
 
 
+
+def test_pdf_native_password_detected_and_repeat_skipped():
+    # 真实 PDF 加密后必须立即被扫描识别，重复加密时跳过，解密后恢复明文状态。
+    from pypdf import PdfWriter
+    p = os.path.join(TMP, 'protected.pdf')
+    writer = PdfWriter()
+    writer.add_blank_page(width=200, height=200)
+    with open(p, 'wb') as f:
+        writer.write(f)
+    cc.encrypt_office_inplace(p, 'PdfPassword123')
+    assert cc._is_pdf_encrypted(p)
+    detected = cc.detect_file(p)
+    assert detected['encrypted'] is True, detected
+    t = run([row_for(p)], 'encrypt', 'AnotherPassword123')
+    assert t['success'] == 0 and t['skipped'] == 1, t['results']
+    t = run([row_for(p)], 'decrypt', 'PdfPassword123')
+    assert t['success'] == 1, t['results']
+    assert not cc._is_pdf_encrypted(p)
+    assert cc.detect_file(p)['encrypted'] is False
+
+
 def test_zip_suffix_not_stacked():
     # a.pdf 被打包为 a.pdf.zip，解密应还原 a.pdf 而非 a.pdf.zip
     p = write('doc.pdf', b'%PDF-fake-content')
