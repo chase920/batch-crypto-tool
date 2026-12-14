@@ -777,8 +777,11 @@ def test_small_ooxml_office_encryption_roundtrip():
     cc.encrypt_office_inplace(path, password)
     assert cc.is_office_encrypted(path)
     cc.decrypt_office_inplace(path, password)
-    with openpyxl.load_workbook(path, read_only=True) as restored:
+    restored = openpyxl.load_workbook(path, read_only=True)
+    try:
         assert restored.active['A1'].value == 'mini-stream-boundary'
+    finally:
+        restored.close()
 
 
 
