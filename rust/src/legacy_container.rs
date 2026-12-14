@@ -96,7 +96,7 @@ pub fn encrypt_file(
     OsRng.fill_bytes(&mut salt);
     OsRng.fill_bytes(&mut iv);
     let header = make_header(VERSION_STREAM, &salt, &iv);
-    let mut keys = derive_keys(password, &salt, ITERATIONS)?;
+    let keys = derive_keys(password, &salt, ITERATIONS)?;
     let mut cipher = Aes256Ctr::new_from_slices(&keys[..32], &iv)
         .map_err(|_| anyhow!("无法初始化 AES-256-CTR"))?;
     let mut mac = <HmacSha256 as Mac>::new_from_slice(&keys[32..])
@@ -189,7 +189,7 @@ fn decrypt_v2_stream(
     let iterations = parse_iterations(&header)?;
     let salt: [u8; SALT_LEN] = header[13..13 + SALT_LEN].try_into()?;
     let iv: [u8; CTR_IV_LEN] = header[13 + SALT_LEN..V2_HEADER_LEN].try_into()?;
-    let mut keys = derive_keys(password, &salt, iterations)?;
+    let keys = derive_keys(password, &salt, iterations)?;
     let ciphertext_len = file_size - V2_HEADER_LEN as u64 - TAG_LEN as u64;
 
     // First pass: authenticate the complete ciphertext without creating plaintext.
@@ -270,6 +270,23 @@ mod tests {
         assert_eq!(decrypt_file(&encrypted, &decrypted, "correct horse").unwrap(), original.len() as u64);
         assert_eq!(fs::read(&decrypted).unwrap(), original);
         assert_eq!(fs::read(&source).unwrap(), original);
+    }
+
+    #[test]
+    fn decrypts_legacy_v1_gcm_container() {
+        let password = "legacy-password";
+        let salt = [0x13u8; SALT_LEN];
+        let nonce = [0x37u8; GCM_NONCE_LEN];
+        let keys = derive_keys(password, &salt, ITERATIONS).unwrap();
+        let cipher = Aes256Gcm::new_from_slice(&keys[..32]).unwrap();
+        let plaintext = b"legacy v1 container fixture";
+        let encrypted = cipher
+            .encrypt(Nonce::from_slice(&nonce), plaintext.as_ref())
+            .unwrap();
+        let mut blob = make_header(VERSION_GCM, &salt, &nonce);
+        blob.extend_from_slice(&encrypted);
+
+        assert_eq!(decrypt_v1_bytes(&blob, password).unwrap(), plaintext);
     }
 
     #[test]
