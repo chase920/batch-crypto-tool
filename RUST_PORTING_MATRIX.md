@@ -7,7 +7,7 @@ Rust 工作分支：`rust-tauri-rewrite-v2`
 
 | Python 回归场景 | Python 核心入口/行为 | Rust 状态 |
 |---|---|---|
-| CSV AES ZIP 原始字节往返 | `encrypt_zip`, `decrypt_zip`, `zip_inner_names` | 未实现 |
+| CSV/TSV AES ZIP 原始字节往返 | `encrypt_zip`, `decrypt_zip`, `zip_inner_names` | 已实现 `csv_tsv` 业务 API：同目录 `.zip`、WinZip AES-256、原始字节无损往返、保留源文件、拒绝覆盖；单测覆盖 BOM/CRLF/控制字节、错误密码和目标冲突；Python pyzipper 双向 CI 通过 |
 | XLS 转 XLSX 原生密码 | `encrypt_legacy_xls_as_xlsx` | 未实现 |
 | 随机密码覆盖旧值 | `app.run_task` password generation | 未实现 |
 | PDF 加密状态识别/重复跳过 | `_encrypt_pdf_inplace`, `_is_pdf_encrypted`, `detect_file` | 未实现 |
@@ -29,7 +29,7 @@ Rust 工作分支：`rust-tauri-rewrite-v2`
 | CSV 精度及明文跳过 | CSV fidelity checks | 未实现 |
 | GBK ZIP 文件名/tar 符号链接 | ZIP name decoding, tar conversion | 未实现 |
 | AES-GCM 密码日志/恢复 | journal encryption and recovery | 未实现 |
-| 流式加密文件格式 | `encrypt_file`, `decrypt_file` | 已实现 BENC1F1E v2 流式加密、v1 GCM/v2 解密；跨语言实测待补 |
+| 流式加密文件格式 | `encrypt_file`, `decrypt_file` | 已实现 BENC1F1E v2 流式加密、v1 GCM/v2 解密；Python ↔ Rust v1/v2 双向交叉测试通过 |
 
 ## 当前 Rust 基础能力
 
