@@ -821,13 +821,10 @@ def _run_one(item, mode, mode_cn, password, suffix, auto_delete,
     name = item.get('name') or safe_basename(raw_full)
     display = item.get('display') or name
     method = resolve_method(item, raw_full or name)
-    # 新版策略固定：CSV/TSV 与 WPS ET 使用 AES ZIP；旧 XLS/XLT 转为加密 XLSX。
-    # 不沿用旧清单中的 CSV 转 XLSX 或 XLS 原生短密码加密方式。
-    if mode == 'encrypt' and crypto_core.ext_of(name) in (
-            crypto_core.CSV_EXTS | crypto_core.ET_EXTS):
-        method = 'zip'
-    elif mode == 'encrypt' and crypto_core.ext_of(name) in crypto_core.LEGACY_XLS:
-        method = 'office'
+    # 新加密任务只按当前文件真实格式选择策略，不沿用旧密码清单中的历史方法。
+    if mode == 'encrypt':
+        method_path = (item.get('actual') or item.get('full') or raw_full or name)
+        method = crypto_core.file_kind(method_path)
     plain_path, enc_path = resolve_paths(
         item, mode, suffix, root_dir, old_prefix, new_prefix,
         convert_slash, method)
