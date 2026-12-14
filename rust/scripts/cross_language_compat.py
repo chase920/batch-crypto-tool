@@ -11,6 +11,7 @@ import tempfile
 
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+import pyzipper
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PASSWORD = "Compat-Pass-2026"
@@ -42,6 +43,24 @@ def make_v2(path):
     path.write_bytes(header + ciphertext + tag)
 
 
+def make_python_aes_zip(path):
+    payload = b"csv,amount\\r\\n001,2\\r\\nraw,\\x00\\xff\\r\\n"
+    with pyzipper.AESZipFile(path, "w", compression=pyzipper.ZIP_DEFLATED,
+                             encryption=pyzipper.WZ_AES) as archive:
+        archive.setpassword(b"Zip-Password-2026")
+        archive.writestr("report.csv", payload)
+
+
+def verify_rust_aes_zip(path):
+    with pyzipper.AESZipFile(path, "r") as archive:
+        archive.setpassword(b"Zip-Password-2026")
+        names = [name for name in archive.namelist() if not name.endswith("/")]
+        if names != ["report.csv"]:
+            raise AssertionError("Rust AES ZIP contains unexpected entry names")
+        if archive.read("report.csv") != b"csv,amount\\r\\n001,2\\r\\nraw,\\x00\\xff\\r\\n":
+            raise AssertionError("Python could not decrypt Rust AES ZIP bytes")
+
+
 def decrypt_rust_v2(path):
     blob = path.read_bytes()
     header_len = 8 + 1 + 4 + 16 + 16
@@ -66,12 +85,15 @@ def main():
         directory = pathlib.Path(temp)
         v1 = directory / "python-v1.enc"
         v2 = directory / "python-v2.enc"
+        aes_zip = directory / "python-aes.zip"
         make_v1(v1)
         make_v2(v2)
+        make_python_aes_zip(aes_zip)
         env = os.environ.copy()
         env.update({
             "BENC_PYTHON_V1": str(v1),
             "BENC_PYTHON_V2": str(v2),
+            "BENC_PYTHON_AESZIP": str(aes_zip),
             "BENC_COMPAT_OUT": str(directory / "rust-output"),
         })
         subprocess.run(
@@ -80,7 +102,8 @@ def main():
             cwd=ROOT, env=env, check=True,
         )
         decrypt_rust_v2(directory / "rust-output" / "rust-v2.enc")
-    print("Python <-> Rust v1/v2 interoperability: PASS")
+        verify_rust_aes_zip(directory / "rust-output" / "rust-aes.zip")
+    print("Python <-> Rust v1/v2 and WinZip AES interoperability: PASS")
 
 
 if __name__ == "__main__":
