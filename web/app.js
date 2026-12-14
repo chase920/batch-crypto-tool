@@ -489,9 +489,6 @@ function confirmRun(mode) {
   if (isEnc && pwdMode === 'manual' && !$('password').value) {
     alert('请输入加密密码'); $('password').focus(); return;
   }
-  if (isEnc && pwdMode === 'manual' && $('password').value.length < 6) {
-    alert('统一密码至少 6 位'); $('password').focus(); return;
-  }
   if (isEnc && pwdMode === 'single') {
     // 单独密码：只提交填了密码的文件
     const filled = list.filter(r => (r.pwd || '').trim());
