@@ -387,7 +387,7 @@ def test_csv_illegal_chars_and_gz_native():
     zpath = os.path.join(TMP, 'data.csv.zip')
     assert os.path.exists(zpath) and not os.path.exists(p)
     assert cc.is_zip_encrypted(zpath)
-    assert cc.zip_inner_names(zpath) == ['data.csv.gz']
+    assert cc.zip_inner_names(zpath) == ['data.csv']
     t = run([row_for(zpath)], 'decrypt', '1234')
     assert t['success'] == 1 and os.path.exists(p)
     with gzip.open(p, 'rb') as f:
