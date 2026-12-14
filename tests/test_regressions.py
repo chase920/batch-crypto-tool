@@ -307,6 +307,31 @@ def test_csv_scan_decrypt_restores_csv():
     assert not cc.is_office_encrypted(q)
 
 
+def test_legacy_xlsx_decrypt_collision():
+    # 兼容旧版 CSV->XLSX 密文：原 CSV 仍存在时，解密输出到“_解密.csv”，不覆盖。
+    p = write('legacy.csv', 'a,b\n001,2\n')
+    original = open(p, 'rb').read()
+    xlsx = os.path.splitext(p)[0] + '.xlsx'
+    cc.encrypt_csv_as_xlsx(p, xlsx, 'Long-password-no-limit-123456789')
+    assert os.path.exists(p) and cc.is_office_encrypted(xlsx)
+    t = run([row_for(xlsx)], 'decrypt', 'Long-password-no-limit-123456789')
+    restored = os.path.join(TMP, 'legacy_解密.csv')
+    assert t['success'] == 1, t['results']
+    assert open(p, 'rb').read() == original
+    assert open(restored, 'rb').read() == original
+
+    # ZIP 包解密时若明文原件仍存在，也不能覆盖原件。
+    q = write('collision.csv', 'x,y\n3,4\n')
+    before = open(q, 'rb').read()
+    zpath = q + '.zip'
+    cc.encrypt_zip(q, zpath, 'PasswordLongerThanFifteenChars')
+    t = run([row_for(zpath)], 'decrypt', 'PasswordLongerThanFifteenChars')
+    alternate = os.path.join(TMP, 'collision_解密.csv')
+    assert t['success'] == 1, t['results']
+    assert open(q, 'rb').read() == before
+    assert open(alternate, 'rb').read() == before
+
+
 def test_fake_xls_variants():
     # 无论是真 BIFF XLS、HTML/XML/CSV 伪 XLS，还是 XLSX 改扩展名，
     # 新版均以 AES ZIP 保存原始字节；解密不转换格式、不丢失内容。
