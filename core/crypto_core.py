@@ -1025,6 +1025,7 @@ def encrypt_zip(src_path, dst_path, password, cancel_check=None,
                 tmp, 'w', compression=pyzipper.ZIP_DEFLATED,
                 encryption=pyzipper.WZ_AES) as z:
             z.setpassword(password.encode('utf-8'))
+            processed = 0
             with open(src_path, 'rb') as source, z.open(arcname, 'w') as encrypted_dest:
                 while True:
                     _raise_if_cancelled(cancel_check)
@@ -1032,6 +1033,9 @@ def encrypt_zip(src_path, dst_path, password, cancel_check=None,
                     if not chunk:
                         break
                     encrypted_dest.write(chunk)
+                    processed += len(chunk)
+                    if progress_callback is not None:
+                        progress_callback(processed, total_size)
         _raise_if_cancelled(cancel_check)
         # 删除明文源文件前，实际用密码读回 ZIP 条目并逐字节校验。
         check_hash = _hashlib.sha256()
