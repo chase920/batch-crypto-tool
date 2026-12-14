@@ -578,7 +578,8 @@ def _encrypt_one(item, row, name, method, src, dst, file_pwd, raw_full,
         return
     if method == 'office':
         converted = crypto_core.encrypt_office_inplace(
-            src, file_pwd, remove_source=auto_delete)
+            src, file_pwd, remove_source=(auto_delete or
+                crypto_core.ext_of(src) in crypto_core.LEGACY_XLS))
         if isinstance(converted, tuple) and converted[0] == 'xlsx':
             # 文本型伪 xls/et 转同名加密 xlsx
             log('第%s行 加密成功（该文件实为文本表格，已转同名 XLSX '
@@ -839,10 +840,13 @@ def _run_one(item, mode, mode_cn, password, suffix, auto_delete,
     name = item.get('name') or safe_basename(raw_full)
     display = item.get('display') or name
     method = resolve_method(item, raw_full or name)
-    # 加密时不沿用旧清单中的 CSV/XLS/ET 转换方式，统一走 AES ZIP 新规则。
+    # 新版策略固定：CSV/TSV 与 WPS ET 使用 AES ZIP；旧 XLS/XLT 转为加密 XLSX。
+    # 不沿用旧清单中的 CSV 转 XLSX 或 XLS 原生短密码加密方式。
     if mode == 'encrypt' and crypto_core.ext_of(name) in (
-            crypto_core.CSV_EXTS | crypto_core.LEGACY_XLS | crypto_core.ET_EXTS):
+            crypto_core.CSV_EXTS | crypto_core.ET_EXTS):
         method = 'zip'
+    elif mode == 'encrypt' and crypto_core.ext_of(name) in crypto_core.LEGACY_XLS:
+        method = 'office'
     plain_path, enc_path = resolve_paths(
         item, mode, suffix, root_dir, old_prefix, new_prefix,
         convert_slash, method)
@@ -899,7 +903,7 @@ def run_task(files, mode, password, suffix='.zip', auto_delete=False,
     mode_cn = '加密' if mode == 'encrypt' else '解密'
     log('开始批量%s，共 %d 个文件' % (mode_cn, len(files)))
     if mode == 'encrypt':
-        log('规则：xlsx/docx/pptx/pdf→原生打开密码；CSV/TSV/XLS/XLT/ET/ETT→AES-256密码ZIP（保留原始格式并移除明文原件）；'
+        log('规则：现代 Office/PDF→原生打开密码；XLS/XLT→转加密 XLSX；CSV/TSV/ET/ETT→AES-256密码ZIP；'
             'zip→原地加密码；gz/tar→转AES密码zip；其他无原生密码格式→打包AES密码zip')
     if mode == 'encrypt':
         log('密码模式：%s' % {
