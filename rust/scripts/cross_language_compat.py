@@ -44,7 +44,7 @@ def make_v2(path):
 
 
 def make_python_aes_zip(path):
-    payload = b"csv,amount\\r\\n001,2\\r\\nraw,\\x00\\xff\\r\\n"
+    payload = b"csv,amount\r\n001,2\r\nraw,\x00\xff\r\n"
     with pyzipper.AESZipFile(path, "w", compression=pyzipper.ZIP_DEFLATED,
                              encryption=pyzipper.WZ_AES) as archive:
         archive.setpassword(b"Zip-Password-2026")
@@ -57,7 +57,7 @@ def verify_rust_aes_zip(path):
         names = [name for name in archive.namelist() if not name.endswith("/")]
         if names != ["report.csv"]:
             raise AssertionError("Rust AES ZIP contains unexpected entry names")
-        if archive.read("report.csv") != b"csv,amount\\r\\n001,2\\r\\nraw,\\x00\\xff\\r\\n":
+        if archive.read("report.csv") != b"csv,amount\r\n001,2\r\nraw,\x00\xff\r\n":
             raise AssertionError("Python could not decrypt Rust AES ZIP bytes")
 
 
