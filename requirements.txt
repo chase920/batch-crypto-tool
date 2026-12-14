@@ -1,4 +1,4 @@
-# 与双平台包内嵌版本对齐（UOS Python 3.8 / Windows Python 3.11）
+# 与双平台包内嵌版本对齐（UOS Python 3.9 / Windows Python 3.11）
 cryptography==41.0.7
 cffi<2.0
 # Keep the Office crypto engine deterministic across bundled runtimes.
