@@ -705,6 +705,27 @@ def test_large_aes_zip_roundtrip_integrity():
     assert _hashlib.sha256(open(out, 'rb').read()).digest() == _hashlib.sha256(data).digest()
 
 
+
+def test_pdf_encryption_fallback_when_parser_fails():
+    # 解析器遇到损坏/非标准 PDF 时，尾部 /Encrypt 仍必须被识别。
+    import pypdf
+    encrypted = write('fallback-encrypted.pdf',
+                      b'%PDF-1.4\\ntrailer << /Encrypt 42 0 R >>\\n%%EOF')
+    plain = write('fallback-plain.pdf',
+                  b'%PDF-1.4\\ntrailer << /Root 1 0 R >>\\n%%EOF')
+    original_reader = pypdf.PdfReader
+    class BrokenReader:
+        def __init__(self, *args, **kwargs):
+            raise ValueError('simulated parser failure')
+    pypdf.PdfReader = BrokenReader
+    try:
+        assert cc._is_pdf_encrypted(encrypted) is True
+        assert cc._is_pdf_encrypted(plain) is False
+    finally:
+        pypdf.PdfReader = original_reader
+
+
+
 if __name__ == '__main__':
     tests = [v for k, v in sorted(globals().items())
              if k.startswith('test_')]
