@@ -729,6 +729,58 @@ def test_pdf_encryption_fallback_when_parser_fails():
 
 
 
+
+def test_small_ooxml_office_encryption_roundtrip():
+    # 生成小于 4 KiB 的合法 XLSX，覆盖 CFB mini-stream 边界。
+    import zipfile
+    import openpyxl
+    from xml.etree import ElementTree as ET
+    wb = openpyxl.Workbook()
+    wb.active['A1'] = 'mini-stream-boundary'
+    raw = io.BytesIO()
+    wb.save(raw)
+    with zipfile.ZipFile(io.BytesIO(raw.getvalue()), 'r') as src:
+        parts = {name: src.read(name) for name in (
+            '[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml',
+            'xl/_rels/workbook.xml.rels', 'xl/worksheets/sheet1.xml')}
+    content_types = ET.fromstring(parts['[Content_Types].xml'])
+    for node in list(content_types):
+        if node.tag.endswith('Override') and node.attrib.get('PartName') not in (
+                '/xl/worksheets/sheet1.xml', '/xl/workbook.xml'):
+            content_types.remove(node)
+    root_rels = ET.fromstring(parts['_rels/.rels'])
+    for node in list(root_rels):
+        if not node.attrib.get('Type', '').endswith('/officeDocument'):
+            root_rels.remove(node)
+    book_rels = ET.fromstring(parts['xl/_rels/workbook.xml.rels'])
+    for node in list(book_rels):
+        if not node.attrib.get('Type', '').endswith('/worksheet'):
+            book_rels.remove(node)
+    mini = io.BytesIO()
+    with zipfile.ZipFile(mini, 'w', zipfile.ZIP_DEFLATED) as dst:
+        dst.writestr('[Content_Types].xml',
+                     ET.tostring(content_types, encoding='utf-8',
+                                 xml_declaration=True))
+        dst.writestr('_rels/.rels',
+                     ET.tostring(root_rels, encoding='utf-8',
+                                 xml_declaration=True))
+        dst.writestr('xl/workbook.xml', parts['xl/workbook.xml'])
+        dst.writestr('xl/_rels/workbook.xml.rels',
+                     ET.tostring(book_rels, encoding='utf-8',
+                                 xml_declaration=True))
+        dst.writestr('xl/worksheets/sheet1.xml',
+                     parts['xl/worksheets/sheet1.xml'])
+    data = mini.getvalue()
+    assert len(data) < 4096, len(data)
+    path = write('small-mini-stream.xlsx', data)
+    password = 'MiniStreamBoundary123'
+    cc.encrypt_office_inplace(path, password)
+    assert cc.is_office_encrypted(path)
+    cc.decrypt_office_inplace(path, password)
+    with openpyxl.load_workbook(path, read_only=True) as restored:
+        assert restored.active['A1'].value == 'mini-stream-boundary'
+
+
 if __name__ == '__main__':
     tests = [v for k, v in sorted(globals().items())
              if k.startswith('test_')]
