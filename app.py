@@ -810,6 +810,8 @@ def _decrypt_one(item, row, name, method, plain_path, enc_path, file_pwd,
                 plain_path = os.path.join(out_dir, safe_basename(inner[0]))
             if os.path.abspath(plain_path) == os.path.abspath(enc_path):
                 plain_path = _strip_one_suffix(enc_path, '.zip')
+            # 原件可能由旧版本留下：不覆盖现存明文，改用“_解密”文件名输出。
+            plain_path = crypto_core.available_output_path(plain_path)
             crypto_core.decrypt_zip(enc_path, plain_path, file_pwd)
         else:
             crypto_core.decrypt_file(enc_path, plain_path, file_pwd)
