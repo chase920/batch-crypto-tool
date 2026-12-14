@@ -18,7 +18,7 @@ def write(name, data):
     path = os.path.join(TMP, name)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     mode = 'wb' if isinstance(data, bytes) else 'w'
-    with open(path, mode) as f:
+    with open(path, mode, encoding=None if mode == 'wb' else 'utf-8') as f:
         f.write(data)
     return path
 
