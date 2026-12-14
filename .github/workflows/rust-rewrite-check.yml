@@ -3,16 +3,8 @@ name: Rust Rewrite Checks
 on:
   push:
     branches: [rust-tauri-rewrite-v2]
-    paths:
-      - "rust/**"
-      - ".github/workflows/rust-rewrite-check.yml"
-      - "RUST_REWRITE_PLAN.md"
   pull_request:
     branches: [main]
-    paths:
-      - "rust/**"
-      - "RUST_REWRITE_PLAN.md"
-      - ".github/workflows/rust-rewrite-check.yml"
 
 permissions:
   contents: read
@@ -27,6 +19,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
       - uses: dtolnay/rust-toolchain@stable
       - name: Run Rust tests
         run: cargo test --manifest-path rust/Cargo.toml
