@@ -8,14 +8,16 @@
 
 被加密的文件无论何时都应仅用密码单独打开，不应还要用本工具才能解密读取：
 
-- 原生打开密码、格式不变：OOXML（xlsx/docx/pptx 等）、PDF、XLS/ET（BIFF FilePass，最长 15 位）、ZIP 容器原地 AES 条目密码
-- 转换后原生密码：CSV/TSV 转同名加密 XLSX；文本伪装的 XLS/ET 转同名加密 XLSX；gz/tar 家族转 AES 密码 ZIP
+- 原生打开密码、格式不变：OOXML（xlsx/docx/pptx 等）、PDF、ET（BIFF FilePass，旧式原生密码最长 15 位）、ZIP 容器原地 AES 条目密码
+- AES-256 密码 ZIP：CSV/TSV/XLS/XLT 保留原始文件字节和扩展名，不再转换为 XLSX；加密内容校验通过后强制删除明文源文件，解密后原样恢复
+- gz/tar 家族转 AES 密码 ZIP
 - 打包 AES 密码 ZIP：doc/ppt/wps/txt/ODF/图片音视频/7z/rar 等无原生密码格式
 - 旧版原地密文与旧密码清单仍可解密
 
 ## 安全
 
 - 本地服务带每启动随机令牌，校验 Host/Origin/Content-Type
+- 除旧式 ET 原生格式自身限制外，密码不设最大长度；CSV/XLS ZIP 加密前后进行 SHA-256 内容校验
 - 密码日志 AES-256-GCM 加密落盘，日志写入失败时禁止加密
 - 写入统一走备份→原子写→校验→失败恢复
 
