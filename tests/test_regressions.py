@@ -569,15 +569,6 @@ def test_streaming_enc_format():
         pass
 
 
-if __name__ == '__main__':
-    tests = [v for k, v in sorted(globals().items())
-             if k.startswith('test_')]
-    for fn in tests:
-        fn()
-        print('PASS', fn.__name__)
-    shutil.rmtree(TMP, ignore_errors=True)
-    print('ALL %d TESTS PASSED' % len(tests))
-
 
 def test_stream_encrypt_cancellation_preserves_destination():
     src = write('cancel-source.bin', b'A' * (1024 * 1024 * 2))
@@ -626,3 +617,13 @@ def test_run_task_always_releases_run_lock_and_finishes_state():
     assert app.TASK['running'] is False
     assert app.TASK['finished'] is True
     assert not app.RUN_LOCK.locked()
+
+
+if __name__ == '__main__':
+    tests = [v for k, v in sorted(globals().items())
+             if k.startswith('test_')]
+    for fn in tests:
+        fn()
+        print('PASS', fn.__name__)
+    shutil.rmtree(TMP, ignore_errors=True)
+    print('ALL %d TESTS PASSED' % len(tests))
