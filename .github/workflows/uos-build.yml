@@ -8,11 +8,11 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
-  group: uos-build-${{ github.ref }}
-  cancel-in-progress: true
+  group: release-v2.7.0
+  cancel-in-progress: false
 
 jobs:
   build-uos:
@@ -138,3 +138,18 @@ jobs:
             batch-crypto-tool_2.7.0_UOS_amd64_portable.tar.gz
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish UOS packages to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v2.7.0
+          target_commitish: main
+          name: 批量加解密工具 v2.7.0
+          body: |
+            批量加解密工具 2.7.0 双平台正式发行版。
+            开发者：审计部天津分部
+          files: |
+            batch-crypto-tool_2.7.0_amd64.deb
+            batch-crypto-tool_2.7.0_UOS_amd64_portable.tar.gz
+          fail_on_unmatched_files: true
+          make_latest: true
