@@ -4,6 +4,7 @@
 pub mod safe_fs;
 pub mod legacy_container;
 pub mod aes_zip;
+pub mod csv_tsv;
 
 use sha2::{Digest, Sha256};
 use std::io::{self, Read};
