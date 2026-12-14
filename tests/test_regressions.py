@@ -653,7 +653,7 @@ def test_wrong_zip_password_preserves_existing_destination():
 
 
 def test_truncated_zip_preserves_destination_and_cleans_temp():
-    p = write('truncated.zip', b'PK\\x03\\x04' + b'broken-central-directory')
+    p = write('truncated.zip', bytes.fromhex('504b0304') + b'broken-central-directory')
     original = open(p, 'rb').read()
     out = os.path.join(TMP, 'truncated-output.bin')
     sentinel = b'KEEP_EXISTING_FILE'
@@ -702,8 +702,7 @@ def test_large_aes_zip_roundtrip_integrity():
     out = os.path.join(TMP, 'large-random-restored.bin')
     cc.decrypt_zip(zpath, out, 'LargeFilePassword123')
     import hashlib as _hashlib
-    assert _hashlib.sha256(open(out, 'rb').read()).digest() == \\
-        _hashlib.sha256(data).digest()
+    assert _hashlib.sha256(open(out, 'rb').read()).digest() == _hashlib.sha256(data).digest()
 
 
 if __name__ == '__main__':
