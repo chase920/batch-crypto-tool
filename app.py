@@ -916,6 +916,8 @@ def run_task(files, mode, password, suffix='.zip', auto_delete=False,
             }.get(pwd_mode, '统一密码'))
         for item in files:
             if _task_cancel_check():
+                with TASK_LOCK:
+                    TASK['cancelled'] = True
                 log('用户请求停止任务，已在文件边界安全停止', 'warn')
                 break
             row = item.get('row', '?') if isinstance(item, dict) else '?'
@@ -1245,7 +1247,8 @@ class Handler(BaseHTTPRequestHandler):
                     'running', 'finished', 'mode', 'total', 'done',
                     'success', 'failed', 'skipped', 'current',
                     'stop_requested', 'start_time', 'end_time', 'keylist',
-                    'pwd_mode', 'task_id', 'results')}
+                    'pwd_mode', 'task_id', 'results', 'current_bytes',
+                    'current_total_bytes', 'last_progress_at', 'cancelled')}
                 body['logs'] = [x for x in TASK['logs'] if x['seq'] > after]
                 body['log_seq'] = LOG_SEQ
             return self._send(200, body)
