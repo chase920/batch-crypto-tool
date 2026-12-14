@@ -50,17 +50,20 @@ jobs:
                 LDFLAGS="-Wl,-rpath,/opt/python-uos/lib"
               make -j2
               make install
+              # Return to the extracted repository: the Python source build above
+              # changes cwd to /tmp/Python-3.9.25, where requirements.txt/app.py do not exist.
+              cd /work
               PY=/opt/python-uos/bin/python3.9
               "${PY}" -m pip install --upgrade "pip<25"
-              "${PY}" -m pip install -r requirements.txt
+              "${PY}" -m pip install -r /work/requirements.txt
               "${PY}" -m pip install xlwt "pyinstaller==6.11.1"
-              BENC_JOURNAL=/tmp/benc-uos-test.jsonl "${PY}" tests/test_regressions.py
+              BENC_JOURNAL=/tmp/benc-uos-test.jsonl "${PY}" /work/tests/test_regressions.py
               "${PY}" -m PyInstaller --clean --noconfirm --onefile --name batch-crypto-uos \
                 --add-data "web:web" \
                 --collect-all cryptography --collect-all msoffcrypto \
                 --collect-all pyzipper --collect-all Cryptodome \
                 --collect-all olefile --collect-all openpyxl \
-                --collect-all xlrd --collect-all pypdf app.py
+                --collect-all xlrd --collect-all pypdf /work/app.py
               test -s dist/batch-crypto-uos
               chmod 755 dist/batch-crypto-uos
             '
