@@ -18,9 +18,21 @@ jobs:
         os: [ubuntu-22.04, windows-2022]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref_name }}
+      # This repository uses Git's SHA-256 object format. actions/checkout
+      # currently initializes SHA-1 repositories, so fetch a source archive
+      # through the GitHub API instead of using the Git transport.
+      - name: Download source archive
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eux
+          curl -fL -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/tarball/${GITHUB_SHA}" \
+            -o source.tar.gz
+          mkdir source
+          tar -xzf source.tar.gz --strip-components=1 -C source
       - uses: dtolnay/rust-toolchain@stable
       - name: Run Rust tests
-        run: cargo test --manifest-path rust/Cargo.toml
+        run: cargo test --manifest-path source/rust/Cargo.toml
