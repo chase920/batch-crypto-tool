@@ -41,7 +41,7 @@ jobs:
               # Build a dedicated shared CPython inside the manylinux2014/glibc 2.17
               # container. The resulting PyInstaller onefile binary embeds Python;
               # target UOS machines do not need any system Python installation.
-              yum install -y zlib-devel bzip2-devel libffi-devel readline-devel sqlite-devel perl
+              yum install -y zlib-devel bzip2-devel libffi-devel readline-devel sqlite-devel perl perl-IPC-Cmd
               cd /tmp
               # Build a current security-supported OpenSSL for the embedded Python runtime.
               curl -fL https://www.openssl.org/source/openssl-3.5.10.tar.gz -o openssl-3.5.10.tar.gz
