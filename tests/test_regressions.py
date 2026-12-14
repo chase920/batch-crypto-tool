@@ -758,9 +758,9 @@ def test_small_ooxml_office_encryption_roundtrip():
             book_rels.remove(node)
     mini = io.BytesIO()
     with zipfile.ZipFile(mini, 'w', zipfile.ZIP_DEFLATED) as dst:
-        dst.writestr('[Content_Types].xml',
-                     ET.tostring(content_types, encoding='utf-8',
-                                 xml_declaration=True))
+        # 保留 Content_Types.xml 的默认命名空间形式；
+        # msoffcrypto 的 OOXML 检测按 XML tagName == "Types" 判断。
+        dst.writestr('[Content_Types].xml', parts['[Content_Types].xml'])
         dst.writestr('_rels/.rels',
                      ET.tostring(root_rels, encoding='utf-8',
                                  xml_declaration=True))
