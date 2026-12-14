@@ -19,14 +19,13 @@ jobs:
     name: Regression tests (Windows / Python 3.11)
     runs-on: windows-latest
     steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 0
-        with:
-          ref: main
-          fetch-depth: 0
+      - name: Download source archive
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          Invoke-WebRequest -Uri "https://api.github.com/repos/chase920/batch-crypto-tool/tarball/${{ github.sha }}" -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" } -OutFile source.tar.gz
+          tar -xzf source.tar.gz --strip-components=1
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -47,15 +46,17 @@ jobs:
         run: python tests/test_regressions.py
 
   build-windows:
-    name: Build Windows 10/11 EXE
+    name: Build Windows 10/11 x64 EXE
     runs-on: windows-latest
     needs: regression-tests
     steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 0
+      - name: Download source archive
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          Invoke-WebRequest -Uri "https://api.github.com/repos/chase920/batch-crypto-tool/tarball/${{ github.sha }}" -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" } -OutFile source.tar.gz
+          tar -xzf source.tar.gz --strip-components=1
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -78,10 +79,11 @@ jobs:
       - name: Verify build output
         shell: pwsh
         run: |
-          if (!(Test-Path "dist/批量加解密工具.exe")) {
-            throw "EXE was not generated."
-          }
-          Get-Item "dist/批量加解密工具.exe" | Format-List Name,Length,LastWriteTime
+          $exe = "dist/批量加解密工具.exe"
+          if (!(Test-Path $exe)) { throw "EXE was not generated: $exe" }
+          $item = Get-Item $exe
+          if ($item.Length -lt 1MB) { throw "EXE looks unexpectedly small ($($item.Length) bytes)." }
+          $item | Format-List Name,Length,LastWriteTime
 
       - name: Upload Windows EXE
         uses: actions/upload-artifact@v4
