@@ -1,0 +1,116 @@
+//! Content-aware file encryption dispatch.
+//!
+//! CSV/TSV inputs use a byte-preserving WinZip AES-256 wrapper. Other file
+//! types use the BENC1F1E streaming container. Decryption is selected by
+//! container signature, never by a user-controlled filename extension.
+
+use anyhow::{bail, Context, Result};
+use std::fs::File;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+
+use crate::{aes_zip, csv_tsv, legacy_container};
+
+const BENC_MAGIC: &[u8; 8] = b"BENC1F1E";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContainerKind {
+    Benc1f1e,
+    WinZipAes,
+}
+
+/// Identify supported encrypted containers from their on-disk signatures.
+pub fn detect_container(path: impl AsRef<Path>) -> Result<ContainerKind> {
+    let mut file = File::open(path.as_ref()).context("无法打开待识别文件")?;
+    let mut prefix = [0u8; 8];
+    let count = file.read(&mut prefix)?;
+    if count >= BENC_MAGIC.len() && &prefix == BENC_MAGIC {
+        return Ok(ContainerKind::Benc1f1e);
+    }
+    if count >= 4 && &prefix[..2] == b"PK" && matches!(&prefix[2..4], b"\\x03\\x04" | b"\\x05\\x06" | b"\\x07\\x08") {
+        return Ok(ContainerKind::WinZipAes);
+    }
+    bail!("无法识别的加密容器格式");
+}
+
+/// Encrypt a file using the handler selected by its source extension.
+/// CSV/TSV becomes a sibling .zip; other files become a sibling .enc.
+pub fn encrypt_path(source: impl AsRef<Path>, password: &str) -> Result<PathBuf> {
+    let source = source.as_ref();
+    let extension = source.extension().and_then(|v| v.to_str()).unwrap_or("");
+    if extension.eq_ignore_ascii_case("csv") || extension.eq_ignore_ascii_case("tsv") {
+        return csv_tsv::encrypt_csv_tsv(source, password);
+    }
+    let mut output_name = source.file_name().context("源文件名无效")?.to_os_string();
+    output_name.push(".enc");
+    let destination = source.with_file_name(output_name);
+    legacy_container::encrypt_file(source, &destination, password)?;
+    Ok(destination)
+}
+
+/// Decrypt according to the container signature into an explicit destination.
+pub fn decrypt_path(
+    source: impl AsRef<Path>,
+    destination: impl AsRef<Path>,
+    password: &str,
+) -> Result<u64> {
+    let source = source.as_ref();
+    let destination = destination.as_ref();
+    match detect_container(source)? {
+        ContainerKind::Benc1f1e => legacy_container::decrypt_file(source, destination, password),
+        ContainerKind::WinZipAes => {
+            let extension = destination.extension().and_then(|v| v.to_str()).unwrap_or("");
+            if !extension.eq_ignore_ascii_case("csv") && !extension.eq_ignore_ascii_case("tsv") {
+                bail!("AES ZIP 单文件容器的解密目标必须是 CSV 或 TSV");
+            }
+            aes_zip::decrypt_single_file(source, destination, password)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn dispatches_csv_and_detects_zip_by_signature() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("table.csv");
+        let bytes = b"\\xef\\xbb\\xbfcode,value\\r\\n001,2\\r\\nraw,\\x00\\xff\\r\\n";
+        fs::write(&source, bytes).unwrap();
+        let encrypted = encrypt_path(&source, "dispatch-password").unwrap();
+        assert_eq!(detect_container(&encrypted).unwrap(), ContainerKind::WinZipAes);
+        let restored = dir.path().join("restored.csv");
+        decrypt_path(&encrypted, &restored, "dispatch-password").unwrap();
+        assert_eq!(fs::read(restored).unwrap(), bytes);
+        assert!(source.exists());
+    }
+
+    #[test]
+    fn dispatches_other_files_to_benc_and_rejects_unknown_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("report.pdf");
+        fs::write(&source, b"%PDF-1.7\\nexample\\n").unwrap();
+        let encrypted = encrypt_path(&source, "dispatch-password").unwrap();
+        assert_eq!(detect_container(&encrypted).unwrap(), ContainerKind::Benc1f1e);
+        let restored = dir.path().join("restored.pdf");
+        decrypt_path(&encrypted, &restored, "dispatch-password").unwrap();
+        assert_eq!(fs::read(restored).unwrap(), fs::read(source).unwrap());
+
+        let unknown = dir.path().join("unknown.bin");
+        fs::write(&unknown, b"plain bytes").unwrap();
+        assert!(detect_container(&unknown).is_err());
+    }
+
+    #[test]
+    fn refuses_wrong_output_extension_for_aes_zip() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("table.tsv");
+        fs::write(&source, b"a\\tb\\r\\n1\\t2\\r\\n").unwrap();
+        let encrypted = encrypt_path(&source, "pw").unwrap();
+        let output = dir.path().join("restored.xlsx");
+        assert!(decrypt_path(&encrypted, &output, "pw").is_err());
+        assert!(!output.exists());
+    }
+}
