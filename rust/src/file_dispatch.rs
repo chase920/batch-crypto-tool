@@ -27,7 +27,7 @@ pub fn detect_container(path: impl AsRef<Path>) -> Result<ContainerKind> {
     if count >= BENC_MAGIC.len() && &prefix == BENC_MAGIC {
         return Ok(ContainerKind::Benc1f1e);
     }
-    if count >= 4 && &prefix[..2] == b"PK" && matches!(&prefix[2..4], b"\\x03\\x04" | b"\\x05\\x06" | b"\\x07\\x08") {
+    if count >= 4 && &prefix[..2] == b"PK" && (&prefix[2..4] == [0x03, 0x04] || &prefix[2..4] == [0x05, 0x06] || &prefix[2..4] == [0x07, 0x08]) {
         return Ok(ContainerKind::WinZipAes);
     }
     bail!("无法识别的加密容器格式");
