@@ -55,6 +55,7 @@ pub fn decrypt_single_file(
     if password.is_empty() {
         bail!("密码不能为空");
     }
+    let destination = destination.as_ref();
     let file = File::open(source).context("无法打开 ZIP 文件")?;
     let mut archive = ZipArchive::new(file).context("不是有效的 ZIP 压缩包")?;
     let mut selected = None;
@@ -74,8 +75,7 @@ pub fn decrypt_single_file(
         std::io::copy(&mut entry, output)?;
         Ok(())
     })?;
-    let output = destination.as_ref();
-    Ok(output.metadata()?.len())
+    Ok(destination.metadata()?.len())
 }
 
 #[cfg(test)]
