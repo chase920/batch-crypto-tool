@@ -577,3 +577,52 @@ if __name__ == '__main__':
         print('PASS', fn.__name__)
     shutil.rmtree(TMP, ignore_errors=True)
     print('ALL %d TESTS PASSED' % len(tests))
+
+
+def test_stream_encrypt_cancellation_preserves_destination():
+    src = write('cancel-source.bin', b'A' * (1024 * 1024 * 2))
+    dst = os.path.join(TMP, 'cancel-destination.enc')
+    with open(dst, 'wb') as f:
+        f.write(b'previous-good-output')
+    cancelled = {'value': False}
+    def progress(done, total):
+        if done:
+            cancelled['value'] = True
+    try:
+        cc.encrypt_file(src, dst, 'CancelTest123',
+                        lambda: cancelled['value'], progress)
+        assert False, '应在分块边界响应停止'
+    except InterruptedError:
+        pass
+    assert open(dst, 'rb').read() == b'previous-good-output'
+    assert not os.path.exists(dst + '.benc_tmp')
+
+
+def test_zip_inplace_cancellation_keeps_original():
+    import zipfile
+    path = os.path.join(TMP, 'cancel-archive.zip')
+    with zipfile.ZipFile(path, 'w', compression=zipfile.ZIP_DEFLATED) as z:
+        z.writestr('large.bin', b'Z' * (1024 * 1024 * 2))
+    original = open(path, 'rb').read()
+    cancelled = {'value': False}
+    def progress(done, total):
+        if done:
+            cancelled['value'] = True
+    try:
+        cc.encrypt_zip_inplace(path, 'CancelTest123',
+                               lambda: cancelled['value'], progress)
+        assert False, '应在 ZIP 数据块边界响应停止'
+    except InterruptedError:
+        pass
+    assert open(path, 'rb').read() == original
+    assert not cc.is_zip_encrypted(path)
+    assert not os.path.exists(path + '.benc_tmp')
+
+
+def test_run_task_always_releases_run_lock_and_finishes_state():
+    assert not app.RUN_LOCK.locked()
+    app.RUN_LOCK.acquire()
+    app.run_task(files=['invalid-item'], mode='encrypt', password='x')
+    assert app.TASK['running'] is False
+    assert app.TASK['finished'] is True
+    assert not app.RUN_LOCK.locked()
