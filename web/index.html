@@ -68,7 +68,7 @@
                 <div class="inline-row"><input type="text" id="folderPath" placeholder="如 D:\待加密 或 /home/user/files"><button class="btn btn-ghost btn-sm" onclick="scanFolderPath()">扫描</button></div>
               </div>
               <label class="switch-row"><span>包含所有子文件夹（递归）</span><input type="checkbox" id="folderRecursive" checked><span class="switch"></span></label>
-              <div class="note" id="folderNote" style="margin-top:8px">选择文件夹后自动列出文件：xlsx/docx/pptx/pdf/ET 等使用原生打开密码；CSV/TSV/XLS/XLT/ET/ETT 使用 AES-256 密码 ZIP，保留原始格式和内容；其他无原生密码格式按类型打包或转换为密码 ZIP。CSV/TSV/XLS/XLT/ET/ETT 加密校验成功后会强制删除明文原件。</div>
+              <div class="note" id="folderNote" style="margin-top:8px">选择文件夹后自动列出文件：xlsx/docx/pptx/pdf 等使用原生打开密码；CSV/TSV/XLS/XLT/ET/ETT 使用 AES-256 密码 ZIP，保留原始格式和内容；其他无原生密码格式按类型打包或转换为密码 ZIP。CSV/TSV/XLS/XLT/ET/ETT 加密校验成功后会强制删除明文原件。</div>
             </div>
 
             <div class="src-pane hidden" id="srcFiles">
