@@ -62,7 +62,7 @@ from core import crypto_core  # noqa: E402
 
 PORT = int(os.environ.get('BENC_PORT', '8765'))
 WEB_DIR = os.path.join(BASE_DIR, 'web')
-VERSION = '2.5.1'
+VERSION = '2.6.0'
 
 TASK = {
     'running': False, 'finished': False, 'mode': None, 'total': 0,
@@ -104,7 +104,8 @@ def _restrict_acl(path):
                     ['icacls', path, '/inheritance:r',
                      '/grant:r', user + ':F'],
                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                    timeout=10)
+                    timeout=10,
+                    creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         except Exception:
             pass
 
@@ -648,10 +649,23 @@ def _encrypt_one(item, row, name, method, src, dst, file_pwd, raw_full,
                 _record_result(row, name, 'skip', '目标密码包已存在')
                 return
             crypto_core.encrypt_zip(src, zip_path, file_pwd)
-            log('第%s行 加密成功（已打包为 AES 密码 ZIP，打开时弹密码框）：%s'
+            log('第%s行 加密成功（AES-256 ZIP，已校验内容与原件一致）：%s'
                 % (row, os.path.basename(zip_path)))
-            if auto_delete:
-                os.remove(src)
+            # CSV/TSV/XLS/XLT 必须移除明文源文件，否则加密失去意义。
+            # 其他格式仍遵循界面中的“加密后删除原件”设置。
+            force_remove_plain = crypto_core.ext_of(src) in (
+                crypto_core.CSV_EXTS | crypto_core.LEGACY_XLS)
+            if auto_delete or force_remove_plain:
+                try:
+                    os.remove(src)
+                    log('第%s行 已移除明文原件：%s' % (row, name))
+                except OSError as e:
+                    try:
+                        if os.path.exists(zip_path):
+                            os.remove(zip_path)
+                    except OSError:
+                        pass
+                    raise IOError('无法移除明文原件，已撤销本次加密输出：%s' % e)
             final_plain, final_enc = src, zip_path
     elif method == 'zip':
         if os.path.exists(dst):
@@ -726,6 +740,7 @@ def _decrypt_one(item, row, name, method, plain_path, enc_path, file_pwd,
             _bump('skipped')
             _record_result(row, name, 'skip', '加密文件不存在')
             return
+        plain_path = crypto_core.available_output_path(plain_path)
         crypto_core.decrypt_xlsx_as_csv(enc_path, plain_path, file_pwd)
         log('第%s行 解密成功（还原为 CSV）：%s'
             % (row, os.path.basename(plain_path)))
