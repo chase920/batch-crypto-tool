@@ -36,7 +36,7 @@ def row_for(path, method=None):
 
 
 
-def test_csv_becomes_encrypted_xlsx():
+def test_csv_becomes_encrypted_zip():
     # 新版 CSV 直接封装为 AES-256 ZIP：原件删除、原始字节完全保留。
     p = write('data.csv', 'a,b\n001,2\n')
     original = open(p, 'rb').read()
@@ -364,7 +364,8 @@ def test_fake_xls_variants():
         assert not os.path.exists(p) and cc.is_office_encrypted(xlsx)
         t = run([row_for(xlsx)], 'decrypt', 'Password-longer-than-15-characters')
         assert t['success'] == 1, (name, t['results'])
-        restored = os.path.splitext(p)[0] + '.xls'
+        restored_ext = '.xlsx' if isinstance(data, bytes) else '.xls'
+        restored = os.path.splitext(p)[0] + restored_ext
         assert os.path.exists(restored), (name, t['results'])
 
 def test_csv_illegal_chars_and_gz_native():
