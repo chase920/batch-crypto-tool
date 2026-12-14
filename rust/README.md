@@ -10,7 +10,7 @@
 - BENC1F1E 加密容器：
   - 新加密：与 Python 基线相同的 v2 格式，PBKDF2-HMAC-SHA256 + AES-256-CTR + HMAC-SHA256。
   - 解密：兼容旧 v1 AES-256-GCM 和 v2 流式格式。
-  - 解密先验证认证标签，密码错误或密文损坏时不发布明文输出。
+  - 解密先验证认证标签，密码错误或密文损坏时不发布明文输出。\n- Python ↔ Rust 双向兼容性测试：Python v1/v2 密文可由 Rust 解密，Rust v2 密文可由 Python 验证并解密；Windows 2022 与 Ubuntu 22.04 CI 均通过。
   - 不主动删除源文件。
 
 ## 当前尚未实现
