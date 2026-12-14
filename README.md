@@ -27,6 +27,7 @@
 - `core/crypto_core.py` 加解密核心
 - `web/` 前端（Apple 毛玻璃风格）
 - `tests/test_regressions.py` 回归测试（36 项），覆盖 ZIP 异常、空文件、错误密码、模拟替换失败及大文件完整性
+- 安全依赖固定为 cryptography 51.0.1、cffi 2.x、pypdf 6.21.4、pyzipper 0.4.0；Office 加密依赖按 Windows/UOS Python 运行时分别锁定
 - Office 加解密依赖按 Python 运行时锁定：Python 3.11+ 使用 msoffcrypto-tool 6.1.2；Python 3.10 以下使用 5.4.2
 - `build/` 打包脚本（注入原 PyInstaller 包，保留原 bootloader）
 
