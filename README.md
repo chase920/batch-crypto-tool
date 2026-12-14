@@ -9,7 +9,7 @@
 被加密的文件无论何时都应仅用密码单独打开，不应还要用本工具才能解密读取：
 
 - 原生打开密码、格式不变：OOXML（xlsx/docx/pptx 等）、PDF、ZIP 容器原地 AES 条目密码
-- AES-256 密码 ZIP：CSV/TSV/XLS/XLT/ET/ETT 保留原始文件字节和扩展名，不再转换为 XLSX；加密内容校验通过后强制删除明文源文件，解密后原样恢复
+- Office 格式支持：DOCX/DOCM/DOTX/DOTM、XLSX/XLSM/XLTX/XLTM/XLSB、PPTX/PPTM/POTX/POTM 等使用 Office 打开密码；旧 XLS/XLT 转换为 XLSX 后加密。CSV/TSV 直接以 AES-256 ZIP 加密并保留原始字节；DOC/PPT/WPS、ODT/ODS/ODP、RTF、TXT 等无原生打开密码的格式使用 AES-256 ZIP。
 - gz/tar 家族转 AES 密码 ZIP
 - 打包 AES 密码 ZIP：doc/ppt/wps/txt/ODF/图片音视频/7z/rar 等无原生密码格式
 - 旧版原地密文与旧密码清单仍可解密
