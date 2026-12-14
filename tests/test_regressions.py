@@ -52,8 +52,8 @@ def test_csv_becomes_encrypted_xlsx():
     assert not os.path.exists(zpath)
 
 
-def test_xls_native_password():
-    # 新版 XLS 用 AES-256 ZIP 封装，保留真实 BIFF 文件字节且密码不限长度。
+def test_xls_converts_to_password_xlsx():
+    # 真 BIFF XLS 转为 Office 加密 XLSX，密码不受旧 XLS 15 字符限制。
     import xlwt
     p = os.path.join(TMP, 'book.xls')
     wb = xlwt.Workbook()
@@ -62,16 +62,16 @@ def test_xls_native_password():
     for i in range(100):
         ws.write(i + 1, 0, 'row-%d' % i)
     wb.save(p)
-    original = open(p, 'rb').read()
     password = 'Password-without-a-15-character-limit-123456789'
     t = run([row_for(p)], 'encrypt', password)
-    zpath = p + '.zip'
+    xlsx = os.path.join(TMP, 'book.xlsx')
     assert t['success'] == 1, t['results']
-    assert not os.path.exists(p) and cc.is_zip_encrypted(zpath)
-    assert cc.zip_inner_names(zpath) == ['book.xls']
-    t = run([row_for(zpath)], 'decrypt', password)
+    assert not os.path.exists(p) and cc.is_office_encrypted(xlsx)
+    t = run([row_for(xlsx)], 'decrypt', password)
+    restored = os.path.join(TMP, 'book.xls')
     assert t['success'] == 1, t['results']
-    assert open(p, 'rb').read() == original
+    assert os.path.exists(restored) and not cc.is_office_encrypted(restored)
+    assert 'hello' in open(restored, encoding='utf-8').read()
 
 def test_random_password_ignores_stale():
     p = write('note.txt', 'secret')
@@ -336,8 +336,7 @@ def test_legacy_xlsx_decrypt_collision():
 
 
 def test_fake_xls_variants():
-    # 无论是真 BIFF XLS、HTML/XML/CSV 伪 XLS，还是 XLSX 改扩展名，
-    # 新版均以 AES ZIP 保存原始字节；解密不转换格式、不丢失内容。
+    # 文本型伪 XLS 转 XLSX；XLSX 改扩展名则识别内容并转为标准 XLSX 密文。
     fixtures = [
         ('bank.xls', '<html><body><table><tr><td>名称</td><td>金额</td></tr>'
                      '<tr><td>甲</td><td>001</td></tr></table></body></html>'),
@@ -359,16 +358,14 @@ def test_fake_xls_variants():
         else:
             with open(p, 'w', encoding='utf-8') as f:
                 f.write(data)
-        original = open(p, 'rb').read()
         t = run([row_for(p)], 'encrypt', 'Password-longer-than-15-characters')
-        zpath = p + '.zip'
+        xlsx = os.path.splitext(p)[0] + '.xlsx'
         assert t['success'] == 1, (name, t['results'])
-        assert not os.path.exists(p) and cc.is_zip_encrypted(zpath)
-        assert cc.zip_inner_names(zpath) == [name]
-        t = run([row_for(zpath)], 'decrypt', 'Password-longer-than-15-characters')
+        assert not os.path.exists(p) and cc.is_office_encrypted(xlsx)
+        t = run([row_for(xlsx)], 'decrypt', 'Password-longer-than-15-characters')
         assert t['success'] == 1, (name, t['results'])
-        assert open(p, 'rb').read() == original
-
+        restored = os.path.splitext(p)[0] + '.xls'
+        assert os.path.exists(restored), (name, t['results'])
 
 def test_csv_illegal_chars_and_gz_native():
     # 含控制字符的 CSV 也按原始字节加密/解密，不再经 XLSX 清洗或转码。
