@@ -10,7 +10,13 @@ name = "batch_crypto_tool"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [dependencies]
+aes = "0.8"
+aes-gcm = "0.10"
 anyhow = "1"
+ctr = "0.9"
+hmac = "0.12"
+pbkdf2 = "0.12"
+rand = "0.8"
 sha2 = "0.10"
-zeroize = "1"
 tempfile = "3"
+zeroize = "1"
