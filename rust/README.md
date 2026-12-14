@@ -10,6 +10,7 @@
 - BENC1F1E 加密容器：新加密采用与 Python 基线相同的 v2 格式（PBKDF2-HMAC-SHA256 + AES-256-CTR + HMAC-SHA256）；解密兼容 v1 AES-256-GCM 与 v2 流式格式。
 - Python ↔ Rust BENC1F1E 双向兼容测试：Python v1/v2 密文由 Rust 解密，Python 验证并解密 Rust v2 输出；Windows 2022 与 Ubuntu 22.04 CI 通过。
 - WinZip AES-256 单文件容器：Rust 可解密 Python pyzipper 生成的 AES ZIP，Python 也可解密 Rust 输出；Windows 2022 与 Ubuntu 22.04 CI 通过。
+- 内容签名分发层（`file_dispatch`）：根据源文件扩展名将 CSV/TSV 路由到 WinZip AES-256 原始字节容器，其他文件路由到 BENC1F1E；解密按容器魔数/ZIP 签名识别，不依赖加密文件扩展名；未知格式拒绝处理。包含 CSV、PDF 二进制容器往返和错误目标扩展名测试。
 - CSV/TSV 业务入口（`csv_tsv`）：按原始字节封装为同目录 `<文件名>.zip`，不转码、不转 XLSX、不改变 BOM、换行、公式文本或非法字节；解密到调用方指定的 CSV/TSV 路径。源文件保留，由上层在校验成功后决定是否删除；拒绝覆盖已有目标。
 
 ## 当前仍未完成
