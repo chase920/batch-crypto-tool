@@ -489,7 +489,9 @@ def resolve_paths(item, mode, suffix, root_dir, old_prefix, new_prefix,
 
     if mode == 'encrypt':
         plain_path = actual or stored_plain or mapped(raw_full) or raw_full
-        if method in ('office', 'inplace'):
+        if method == 'office' and crypto_core.ext_of(plain_path) in crypto_core.LEGACY_XLS:
+            enc_path = os.path.splitext(plain_path)[0] + '.xlsx'
+        elif method in ('office', 'inplace'):
             enc_path = plain_path
         elif method == 'csv':
             # CSV 无原生密码：转同名 .xlsx 加打开密码
@@ -1359,21 +1361,11 @@ class Handler(BaseHTTPRequestHandler):
                 RUN_LOCK.release()
                 return self._send(
                     200, {'ok': False, 'error': '请输入统一加密密码'})
-            if pwd_mode == 'manual' and len(password) < 6:
-                RUN_LOCK.release()
-                return self._send(200, {
-                    'ok': False, 'error': '统一密码至少 6 位'})
             if pwd_mode == 'single' and not any(
                     (f.get('pwd') or '') for f in files):
                 RUN_LOCK.release()
                 return self._send(
                     200, {'ok': False, 'error': '请为文件单独设置密码'})
-            if pwd_mode == 'single' and any(
-                    (f.get('pwd') or '') and len(f.get('pwd')) < 6
-                    for f in files):
-                RUN_LOCK.release()
-                return self._send(200, {
-                    'ok': False, 'error': '单独密码至少 6 位'})
             # random 不需要任何预置密码
         else:
             if not password and not any((f.get('pwd') or '') for f in files):
