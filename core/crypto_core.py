@@ -2182,12 +2182,12 @@ def decrypt_archive_zip(zip_path, password, remove_source=True):
                             tar.addfile(info)
                         elif (mode_bits & 0o170000) == 0o120000:
                             info.type = tarfile.SYMTYPE
-                            info.linkname = z.read(name).decode(
+                            info.linkname = z.read(zi).decode(
                                 'utf-8', 'replace')
                             tar.addfile(info)
                         else:
                             info.size = zi.file_size
-                            with z.open(name) as src:
+                            with z.open(zi) as src:
                                 tar.addfile(info, src)
             else:
                 files = [n for n in names if not n.endswith('/')]
