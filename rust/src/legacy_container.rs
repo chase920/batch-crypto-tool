@@ -193,7 +193,7 @@ fn decrypt_v2_stream(
     let ciphertext_len = file_size - V2_HEADER_LEN as u64 - TAG_LEN as u64;
 
     // First pass: authenticate the complete ciphertext without creating plaintext.
-    let mut verifier = HmacSha256::new_from_slice(&keys[32..])
+    let mut verifier = <HmacSha256 as Mac>::new_from_slice(&keys[32..])
         .map_err(|_| anyhow!("无法初始化 HMAC-SHA256"))?;
     verifier.update(&header);
     input.seek(SeekFrom::Start(V2_HEADER_LEN as u64))?;
@@ -215,7 +215,7 @@ fn decrypt_v2_stream(
     // before atomic publication, protecting against source changes between passes.
     let mut cipher = Aes256Ctr::new_from_slices(&keys[..32], &iv)
         .map_err(|_| anyhow!("无法初始化 AES-256-CTR"))?;
-    let mut second_mac = HmacSha256::new_from_slice(&keys[32..])
+    let mut second_mac = <HmacSha256 as Mac>::new_from_slice(&keys[32..])
         .map_err(|_| anyhow!("无法初始化 HMAC-SHA256"))?;
     second_mac.update(&header);
 
@@ -238,7 +238,6 @@ fn decrypt_v2_stream(
             .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, "密码错误或文件已损坏"))?;
         Ok(())
     })?;
-    keys.zeroize();
     Ok(ciphertext_len)
 }
 
