@@ -58,20 +58,15 @@ pub fn decrypt_single_file(
     let destination = destination.as_ref();
     let file = File::open(source).context("无法打开 ZIP 文件")?;
     let mut archive = ZipArchive::new(file).context("不是有效的 ZIP 压缩包")?;
-    let mut selected = None;
-    for index in 0..archive.len() {
-        let entry = archive.by_index(index)?;
-        if !entry.is_dir() {
-            if selected.is_some() {
-                bail!("该压缩包包含多个文件，单文件容器模式拒绝自动解包");
-            }
-            selected = Some(index);
-        }
+    if archive.len() != 1 {
+        bail!("单文件容器必须且只能包含一个条目");
     }
-    let index = selected.ok_or_else(|| anyhow::anyhow!("压缩包内没有文件"))?;
     write_new_atomically(destination, |output| {
-        let mut entry = archive.by_index_decrypt(index, password.as_bytes())
+        let mut entry = archive.by_index_decrypt(0, password.as_bytes())
             .map_err(std::io::Error::other)?;
+        if entry.is_dir() {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "压缩包条目不是普通文件"));
+        }
         std::io::copy(&mut entry, output)?;
         Ok(())
     })?;
