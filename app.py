@@ -675,15 +675,21 @@ def _encrypt_one(item, row, name, method, src, dst, file_pwd, raw_full,
             _record_result(row, name, 'skip', '目标密码包已存在')
             return
         crypto_core.encrypt_zip(src, dst, file_pwd)
-        log('第%s行 加密成功（AES-256 密码包）：%s'
+        log('第%s行 加密成功（AES-256 ZIP，已校验内容与原件一致）：%s'
             % (row, os.path.basename(dst)))
-        if auto_delete:
+        force_remove_plain = crypto_core.ext_of(src) in (
+            crypto_core.CSV_EXTS | crypto_core.LEGACY_XLS | crypto_core.ET_EXTS)
+        if auto_delete or force_remove_plain:
             try:
                 os.remove(src)
                 log('第%s行 已移除明文原件：%s' % (row, name))
-            except Exception as e:
-                log('第%s行 明文移除失败（请手动删除）：%s · %s'
-                    % (row, src, e), 'warn')
+            except OSError as e:
+                try:
+                    if os.path.exists(dst):
+                        os.remove(dst)
+                except OSError:
+                    pass
+                raise IOError('无法移除明文原件，已撤销本次加密输出：%s' % e)
         final_plain, final_enc = src, dst
     else:  # enc 旧格式
         if os.path.exists(dst) and dst != src:
