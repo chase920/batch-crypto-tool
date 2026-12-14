@@ -619,6 +619,91 @@ def test_run_task_always_releases_run_lock_and_finishes_state():
     assert not app.RUN_LOCK.locked()
 
 
+
+# ---------------------------------------------------------------------------
+# 紧急稳定性验收：空文件、异常 ZIP、错误密码、写盘失败与大文件
+# ---------------------------------------------------------------------------
+
+def test_empty_file_and_unicode_filename_zip_roundtrip():
+    p = write('异常场景/空 文件_中文 #1%.csv', b'')
+    zpath = p + '.zip'
+    assert cc.encrypt_zip(p, zpath, 'EmptyFile123') == 0
+    assert cc.is_zip_encrypted(zpath)
+    out = os.path.join(TMP, '恢复目录', os.path.basename(p))
+    assert cc.decrypt_zip(zpath, out, 'EmptyFile123') == 0
+    assert os.path.exists(out) and os.path.getsize(out) == 0
+
+
+def test_wrong_zip_password_preserves_existing_destination():
+    p = write('wrong-password-source.bin', b'confidential payload')
+    zpath = p + '.zip'
+    cc.encrypt_zip(p, zpath, 'CorrectPassword123')
+    out = os.path.join(TMP, 'wrong-password-output.bin')
+    sentinel = b'PREVIOUS_VALID_OUTPUT'
+    with open(out, 'wb') as f:
+        f.write(sentinel)
+    try:
+        cc.decrypt_zip(zpath, out, 'DefinitelyWrongPassword')
+        raise AssertionError('错误密码不应解密成功')
+    except Exception:
+        pass
+    assert open(out, 'rb').read() == sentinel
+    assert not os.path.exists(out + '.benc_tmp')
+
+
+def test_truncated_zip_preserves_destination_and_cleans_temp():
+    p = write('truncated.zip', b'PK\\x03\\x04' + b'broken-central-directory')
+    original = open(p, 'rb').read()
+    out = os.path.join(TMP, 'truncated-output.bin')
+    sentinel = b'KEEP_EXISTING_FILE'
+    with open(out, 'wb') as f:
+        f.write(sentinel)
+    try:
+        cc.decrypt_zip(p, out, 'AnyPassword123')
+        raise AssertionError('损坏 ZIP 不应解密成功')
+    except Exception:
+        pass
+    assert open(p, 'rb').read() == original
+    assert open(out, 'rb').read() == sentinel
+    assert not os.path.exists(out + '.benc_tmp')
+
+
+def test_zip_encrypt_replace_failure_preserves_source_and_target():
+    p = write('replace-failure-source.bin', b'important original bytes')
+    original = open(p, 'rb').read()
+    dst = p + '.zip'
+    sentinel = b'PREVIOUS_TARGET_MUST_SURVIVE'
+    with open(dst, 'wb') as f:
+        f.write(sentinel)
+    real_replace = cc.os.replace
+    def fail_replace(_src, _dst):
+        raise OSError('simulated disk/replace failure')
+    cc.os.replace = fail_replace
+    try:
+        try:
+            cc.encrypt_zip(p, dst, 'ReplaceFailure123')
+            raise AssertionError('模拟替换失败后不应报告成功')
+        except OSError:
+            pass
+    finally:
+        cc.os.replace = real_replace
+    assert open(p, 'rb').read() == original
+    assert open(dst, 'rb').read() == sentinel
+    assert not os.path.exists(dst + '.benc_tmp')
+
+
+def test_large_aes_zip_roundtrip_integrity():
+    data = os.urandom(4 * 1024 * 1024)
+    p = write('large-random.bin', data)
+    zpath = p + '.zip'
+    cc.encrypt_zip(p, zpath, 'LargeFilePassword123')
+    out = os.path.join(TMP, 'large-random-restored.bin')
+    cc.decrypt_zip(zpath, out, 'LargeFilePassword123')
+    import hashlib as _hashlib
+    assert _hashlib.sha256(open(out, 'rb').read()).digest() == \\
+        _hashlib.sha256(data).digest()
+
+
 if __name__ == '__main__':
     tests = [v for k, v in sorted(globals().items())
              if k.startswith('test_')]
