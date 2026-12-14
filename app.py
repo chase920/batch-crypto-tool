@@ -838,10 +838,8 @@ def _run_one(item, mode, mode_cn, password, suffix, auto_delete,
     # - 统一（加密）：只用统一密码
     # - 解密：行内密码（清单带出）优先，其次统一密码
     if mode == 'encrypt' and pwd_mode == 'random':
-        # 新版 XLS 采用 AES ZIP，不受 BIFF8 15 位限制；仅旧式 ET 原生密码有限制。
-        length = crypto_core.XLS_PASSWORD_MAX \
-            if crypto_core.ext_of(name) in crypto_core.ET_EXTS else 24
-        file_pwd = _random_pwd(length)
+        # AES ZIP 密码不受 XLS/ET 旧式原生格式的 15 位限制。
+        file_pwd = _random_pwd(24)
     elif mode == 'encrypt' and pwd_mode == 'single':
         file_pwd = item.get('pwd') or ''
     elif mode == 'encrypt':
