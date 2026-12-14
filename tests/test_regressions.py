@@ -240,25 +240,25 @@ def test_other_archive_inplace_same_name():
     assert open(p, 'rb').read() == b'fake-7z-content'
 
 
+
 def test_et_native_password():
-    # ET（BIFF8 变体）与 XLS 相同原生打开密码，不再乱码
+    # ET 使用 AES-256 ZIP 保留原始文件，不再受旧式 FilePass 密码长度限制。
     import xlwt
     p = os.path.join(TMP, 'book.et')
     wb = xlwt.Workbook(); ws = wb.add_sheet('S'); ws.write(0, 0, 'hello')
     wb.save(p)
-    assert cc.file_kind(p) == 'office'
-    t = run([row_for(p)], 'encrypt', 'Test1234')
-    assert t['success'] == 1, t['results']
-    info = cc.detect_file(p)
-    assert info['encrypted'] and info['enc_type'] == 'office'
-    assert not cc.is_encrypted(p)
-    t = run([row_for(p)], 'decrypt', 'Test1234')
-    assert t['success'] == 1 and not cc.detect_file(p)['encrypted']
+    original = open(p, 'rb').read()
+    password = 'ET-password-longer-than-fifteen-characters'
+    t = run([row_for(p)], 'encrypt', password)
+    zpath = p + '.zip'
+    assert t['success'] == 1 and not os.path.exists(p)
+    assert cc.is_zip_encrypted(zpath) and cc.zip_inner_names(zpath) == ['book.et']
+    t = run([row_for(zpath)], 'decrypt', password)
+    assert t['success'] == 1 and open(p, 'rb').read() == original
 
 
 def test_et_multistream_native_password():
-    # 真实 ET 是多流 OLE（Workbook+SummaryInformation+ETExtData+存储），
-    # CFB 重建必须保留全部流，否则找不到 Workbook/FilePass
+    # 多流 OLE ET 也按原始字节封装；加密/解密不得丢失任何流或存储。
     import xlwt
     p = os.path.join(TMP, 'multi.et')
     wb = xlwt.Workbook(); ws = wb.add_sheet('Sheet1'); ws.write(0, 0, 'hello')
@@ -277,13 +277,14 @@ def test_et_multistream_native_password():
                            'data': b'\x00' * 500, 'is_storage': False}]}]})
     with open(p, 'wb') as f:
         f.write(cc._cfb_build(root))
-    t = run([row_for(p)], 'encrypt', '1234')
-    assert t['success'] == 1, t['results']
-    assert cc.detect_file(p)['encrypted']
-    t = run([row_for(p)], 'decrypt', '1234')
-    assert t['success'] == 1 and not cc.detect_file(p)['encrypted']
-
-
+    original = open(p, 'rb').read()
+    password = 'Multi-stream-ET-password-longer-than-15'
+    t = run([row_for(p)], 'encrypt', password)
+    zpath = p + '.zip'
+    assert t['success'] == 1 and not os.path.exists(p)
+    assert cc.is_zip_encrypted(zpath)
+    t = run([row_for(zpath)], 'decrypt', password)
+    assert t['success'] == 1 and open(p, 'rb').read() == original
 
 def test_csv_scan_decrypt_restores_csv():
     # 文件夹扫描到 AES ZIP 后解密，必须原样恢复 CSV，不经过 XLSX 转制。
