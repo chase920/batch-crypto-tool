@@ -161,9 +161,23 @@ def is_office_encrypted(path):
 
 
 def _is_pdf_encrypted(path):
+    """稳健识别 PDF 打开密码；解析器异常时检查文件尾部的 trailer /Encrypt。"""
     try:
         from pypdf import PdfReader
-        return bool(PdfReader(path).is_encrypted)
+        reader = PdfReader(path, strict=False)
+        if reader.is_encrypted:
+            return True
+    except Exception:
+        pass
+    # PDF 的加密标记位于 trailer/xref stream 附近，通常在文件尾部。
+    # 部分由第三方软件生成的 PDF 会触发 pypdf 解析异常，不能因此误报为明文。
+    try:
+        with open(path, 'rb') as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            f.seek(max(0, size - 2 * 1024 * 1024))
+            tail = f.read()
+        return bool(re.search(rb'/Encrypt\\b', tail))
     except Exception:
         return False
 
@@ -305,7 +319,13 @@ def _encrypt_pdf_inplace(path, password):
                    algorithm='AES-256')
     buf = io.BytesIO()
     writer.write(buf)
-    return _atomic_write(path, buf.getvalue())
+    # 写入前后均验证：防止生成了 PDF 却没有正确写入加密字典。
+    encrypted = buf.getvalue()
+    check = PdfReader(io.BytesIO(encrypted), strict=False)
+    if not check.is_encrypted:
+        raise IOError('PDF 加密结果校验失败，原文件未修改')
+    check.decrypt(password)
+    return commit_file(path, encrypted, _is_pdf_encrypted)
 
 
 def _decrypt_pdf_inplace(path, password):
