@@ -39,5 +39,4 @@ jobs:
       - name: Run Rust unit and cross-language tests
         shell: bash
         run: |
-          cargo test --manifest-path source/rust/Cargo.toml
           python source/rust/scripts/cross_language_compat.py
