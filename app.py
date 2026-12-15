@@ -1693,6 +1693,12 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(200, {'ok': True})
 
 
+def shutdown_is_busy(task):
+    """运行中的任务或未导出的密码清单均阻止自动退出。"""
+    return bool(task.get('running') or (
+        task.get('keylist') and not task.get('keylist_exported')))
+
+
 def shutdown_decision(now, last_ping, closing, bye_at, busy,
                       grace=BYE_GRACE, timeout=HEARTBEAT_TIMEOUT):
     """纯函数：判断看门狗是否应退出，便于覆盖关闭保护边界。"""
@@ -1710,8 +1716,7 @@ def watchdog():
         with HB_LOCK:
             last, closing, bye_at = LAST_PING, CLOSING, BYE_AT
         with TASK_LOCK:
-            busy = bool(TASK['running'] or (
-                TASK['keylist'] and not TASK.get('keylist_exported')))
+            busy = shutdown_is_busy(TASK)
         if shutdown_decision(now, last, closing, bye_at, busy):
             break
     print('浏览器已关闭，工具自动退出。')
