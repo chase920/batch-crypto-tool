@@ -60,38 +60,57 @@ def _notify_startup_error(message):
 
 
 def _open_local_ui(url):
-    """优先使用系统默认浏览器，失败时逐级回退到 UOS 常见启动器。"""
+    """使用 UOS 桌面启动器并检查退出状态，失败时再尝试常见浏览器。"""
     if os.environ.get('BENC_NO_BROWSER') == '1':
         return False
-    try:
-        if webbrowser.open(url, new=1, autoraise=True):
-            return True
-    except Exception as exc:
-        _startup_log('默认浏览器启动失败', exc)
-    candidates = (
-        ('xdg-open', url),
-        ('gio', 'open', url),
-        ('firefox', url),
-        ('chromium', url),
-        ('chromium-browser', url),
-        ('google-chrome', url),
+    if sys.platform != 'linux':
+        try:
+            return bool(webbrowser.open(url, new=1, autoraise=True))
+        except Exception as exc:
+            _startup_log('默认浏览器启动失败', exc)
+            return False
+
+    # webbrowser.open 在 Linux 上可能只报告 xdg-open 已被派生，
+    # 无法发现 xdg-open 随后因默认浏览器缺失而退出；这里检查真实退出码。
+    launchers = (
+        ('xdg-open', [url]),
+        ('gio', ['open', url]),
     )
-    for args in candidates:
-        executable = shutil.which(args[0])
+    for name, arguments in launchers:
+        executable = shutil.which(name)
+        if not executable:
+            continue
+        try:
+            result = subprocess.run(
+                [executable, *arguments], stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                timeout=8, check=False)
+            if result.returncode == 0:
+                return True
+            _startup_log(
+                '%s 启动浏览器失败（退出码 %s）' % (name, result.returncode),
+                RuntimeError(result.stderr.decode('utf-8', errors='replace')[-1000:]))
+        except Exception as exc:
+            _startup_log('%s 启动浏览器异常' % name, exc)
+
+    for name in ('firefox', 'chromium', 'chromium-browser',
+                 'google-chrome'):
+        executable = shutil.which(name)
         if not executable:
             continue
         try:
             subprocess.Popen(
-                [executable, *args[1:]],
-                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL, start_new_session=True)
+                [executable, url], stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                start_new_session=True)
             return True
         except Exception as exc:
-            _startup_log('浏览器回退启动失败：%s' % args[0], exc)
+            _startup_log('%s 浏览器启动失败' % name, exc)
     _startup_log('未找到可用的图形浏览器；本地服务可能已启动但界面未打开')
     _notify_startup_error(
         '未能自动打开浏览器。请检查系统默认浏览器，或查看 ~/.batch-crypto/startup.log')
     return False
+
 
 try:
     if sys.stdout is None:
