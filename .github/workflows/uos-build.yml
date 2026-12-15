@@ -47,7 +47,7 @@ jobs:
               curl -fL https://www.openssl.org/source/openssl-3.5.10.tar.gz -o openssl-3.5.10.tar.gz
               tar -xzf openssl-3.5.10.tar.gz
               cd openssl-3.5.10
-              ./Configure linux-x86_64 --prefix=/opt/openssl --libdir=lib --openssldir=/opt/openssl/ssl no-shared zlib
+              ./Configure linux-x86_64 --prefix=/opt/openssl --libdir=lib --openssldir=/opt/openssl/ssl shared zlib
               make -j2
               make install_sw
               cd /tmp
@@ -55,9 +55,11 @@ jobs:
               tar -xzf Python-3.11.18.tgz
               cd Python-3.11.18
               export LD_LIBRARY_PATH=/opt/openssl/lib:${LD_LIBRARY_PATH:-}
+              export PKG_CONFIG_PATH=/opt/openssl/lib/pkgconfig:${PKG_CONFIG_PATH:-}
+              export CPPFLAGS="-I/opt/openssl/include"
               ./configure --prefix=/opt/python-uos --enable-shared --with-ensurepip=install \
                 --with-openssl=/opt/openssl --with-openssl-rpath=auto \
-                LDFLAGS="-Wl,-rpath,/opt/python-uos/lib"
+                LDFLAGS="-L/opt/openssl/lib -Wl,-rpath,/opt/openssl/lib -Wl,-rpath,/opt/python-uos/lib"
               make -j2
               make install
               # Return to the extracted repository: the Python source build above
