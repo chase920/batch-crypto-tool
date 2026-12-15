@@ -2,7 +2,7 @@ name: UOS Debian Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, uos-kx-u6780a-compat]
   pull_request:
     branches: [main]
   workflow_dispatch:
