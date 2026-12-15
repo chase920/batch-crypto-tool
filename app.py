@@ -30,12 +30,12 @@ def _startup_log(stage, error=None):
     try:
         os.makedirs(os.path.dirname(STARTUP_LOG_PATH), mode=0o700,
                     exist_ok=True)
-        detail = '' if error is None else '\\n' + ''.join(
+        detail = '' if error is None else '\n' + ''.join(
             traceback.format_exception(type(error), error,
                                        error.__traceback__))
         stamp = time.strftime('%Y-%m-%dT%H:%M:%S')
         with open(STARTUP_LOG_PATH, 'a', encoding='utf-8') as f:
-            f.write('[%s] %s%s\\n' % (stamp, stage, detail))
+            f.write('[%s] %s%s\n' % (stamp, stage, detail))
         try:
             os.chmod(STARTUP_LOG_PATH, 0o600)
         except OSError:
