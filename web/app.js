@@ -25,9 +25,17 @@ document.addEventListener('DOMContentLoaded', () => {
   startHeartbeat();
 });
 
-/* 关闭/刷新页面时通知后端（sendBeacon 可靠送达），后端带宽限避免刷新误杀 */
+/* 关闭/刷新页面时通知后端。sendBeacon 无法设置本工具必需的 X-Benc-Token，
+   因此使用带认证头的 keepalive fetch，确保卸载阶段仍可发送小型关闭请求。 */
 window.addEventListener('beforeunload', () => {
-  try { navigator.sendBeacon('/api/bye', '{}'); } catch (e) {}
+  try {
+    fetch('/api/bye', {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: '{}',
+      keepalive: true,
+    }).catch(() => {});
+  } catch (e) {}
 });
 
 function bindEvents() {
