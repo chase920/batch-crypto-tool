@@ -162,7 +162,7 @@ except Exception as exc:
 
 PORT = int(os.environ.get('BENC_PORT', '8765'))
 WEB_DIR = os.path.join(BASE_DIR, 'web')
-VERSION = '2.8.1'
+VERSION = '2.8.2'
 
 TASK = {
     'running': False, 'finished': False, 'mode': None, 'total': 0,
