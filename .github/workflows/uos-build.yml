@@ -116,7 +116,9 @@ jobs:
           Description: 批量加解密工具
            UOS amd64 standalone desktop application.
           EOF
-          dpkg-deb --build --root-owner-group "$PKG" \
+          # UOS 20/1070-era dpkg may not understand zstd-compressed control/data
+          # archives. Force gzip for broad Debian/Deepin/UOS compatibility.
+          dpkg-deb --build --root-owner-group --compression=gzip "$PKG" \
             "$GITHUB_WORKSPACE/batch-crypto-tool_2.8.1_amd64.deb"
           mkdir -p "$GITHUB_WORKSPACE/uos-portable"
           cp source/dist/batch-crypto-uos "$GITHUB_WORKSPACE/uos-portable/"
@@ -138,7 +140,46 @@ jobs:
 
       - name: Verify Debian package
         run: |
+          set -eux
           dpkg-deb --info batch-crypto-tool_2.8.1_amd64.deb
+          # Assert both Debian archive members use legacy-compatible gzip.
+          MEMBERS="$(ar t batch-crypto-tool_2.8.1_amd64.deb)"
+          printf '%s\\n' "$MEMBERS"
+          printf '%s\\n' "$MEMBERS" | grep -qx 'control.tar.gz'
+          printf '%s\\n' "$MEMBERS" | grep -qx 'data.tar.gz'
+          ! printf '%s\\n' "$MEMBERS" | grep -Eq '\\.zst
+          test -s batch-crypto-tool_2.8.1_UOS_amd64_portable.tar.gz
+
+      - name: Upload UOS packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: 批量加解密工具-UOS-amd64
+          path: |
+            batch-crypto-tool_2.8.1_amd64.deb
+            batch-crypto-tool_2.8.1_UOS_amd64_portable.tar.gz
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish UOS packages to GitHub Release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v2.8.1
+          target_commitish: main
+          name: 批量加解密工具 v2.8.1
+          body: |
+            批量加解密工具 2.8.1 双平台正式发行版。
+            开发者：审计部天津分部
+          files: |
+            batch-crypto-tool_2.8.1_amd64.deb
+            batch-crypto-tool_2.8.1_UOS_amd64_portable.tar.gz
+          fail_on_unmatched_files: true
+          make_latest: true
+
+          # Exercise extraction with dpkg-deb, not only metadata display.
+          dpkg-deb --control batch-crypto-tool_2.8.1_amd64.deb /tmp/uos-deb-control
+          dpkg-deb --extract batch-crypto-tool_2.8.1_amd64.deb /tmp/uos-deb-root
+          test -x /tmp/uos-deb-root/opt/batch-crypto-tool/batch-crypto-uos
           test -s batch-crypto-tool_2.8.1_amd64.deb
           test -s batch-crypto-tool_2.8.1_UOS_amd64_portable.tar.gz
 
