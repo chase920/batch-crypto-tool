@@ -968,10 +968,10 @@ def test_uos_browser_fallback_uses_xdg_open_when_default_handler_fails():
          patch.object(app.shutil, 'which',
                       side_effect=lambda name: '/usr/bin/' + name
                       if name == 'xdg-open' else None), \\
-         patch.object(app.subprocess, 'Popen') as popen:
+         patch.object(app.subprocess, 'run', return_value=type('Result', (), {'returncode': 0, 'stderr': b''})()) as run:
         assert app._open_local_ui('http://127.0.0.1:8765/')
-        popen.assert_called_once()
-        assert popen.call_args.args[0] == [
+        run.assert_called_once()
+        assert run.call_args.args[0] == [
             '/usr/bin/xdg-open', 'http://127.0.0.1:8765/']
 
 
