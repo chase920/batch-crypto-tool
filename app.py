@@ -152,7 +152,13 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 if getattr(sys, 'frozen', False) and hasattr(sys, '_MEIPASS'):
     BASE_DIR = sys._MEIPASS
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from core import crypto_core  # noqa: E402
+try:
+    from core import crypto_core  # noqa: E402
+except Exception as exc:
+    _startup_log('加载加密核心失败', exc)
+    _notify_startup_error(
+        '加密核心加载失败。请将 ~/.batch-crypto/startup.log 提供给技术支持。')
+    raise
 
 PORT = int(os.environ.get('BENC_PORT', '8765'))
 WEB_DIR = os.path.join(BASE_DIR, 'web')
