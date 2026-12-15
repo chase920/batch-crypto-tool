@@ -964,10 +964,10 @@ def test_tar_archive_duplicate_member_names_roundtrip():
 
 def test_uos_browser_fallback_uses_xdg_open_when_default_handler_fails():
     from unittest.mock import patch
-    with patch.object(app.webbrowser, 'open', return_value=False), \\
+    with patch.object(app.webbrowser, 'open', return_value=False), \
          patch.object(app.shutil, 'which',
                       side_effect=lambda name: '/usr/bin/' + name
-                      if name == 'xdg-open' else None), \\
+                      if name == 'xdg-open' else None), \
          patch.object(app.subprocess, 'run', return_value=type('Result', (), {'returncode': 0, 'stderr': b''})()) as run:
         assert app._open_local_ui('http://127.0.0.1:8765/')
         run.assert_called_once()
