@@ -42,6 +42,31 @@ def test_shutdown_decision_never_exits_while_task_or_keylist_is_busy():
     assert not app.shutdown_decision(10000, 0, False, 0, True)
 
 
+def test_shutdown_busy_tracks_task_and_unexported_keylist():
+    assert app.shutdown_is_busy({'running': True, 'keylist': [],
+                                 'keylist_exported': True})
+    assert app.shutdown_is_busy({'running': False, 'keylist': [{'password': 'x'}],
+                                 'keylist_exported': False})
+    assert not app.shutdown_is_busy({'running': False, 'keylist': [],
+                                     'keylist_exported': True})
+    assert not app.shutdown_is_busy({'running': False, 'keylist': [{'password': 'x'}],
+                                     'keylist_exported': True})
+
+
+def test_api_bye_sets_pending_shutdown_timestamp():
+    old_closing, old_bye = app.CLOSING, app.BYE_AT
+    try:
+        handler = app.Handler.__new__(app.Handler)
+        handler._json_body = lambda: {}
+        handler._send = lambda code, body: (code, body)
+        result = handler.api_bye()
+        assert result == (200, {'ok': True})
+        assert app.CLOSING is True
+        assert app.BYE_AT > 0
+    finally:
+        app.CLOSING, app.BYE_AT = old_closing, old_bye
+
+
 def test_page_close_endpoint_requires_valid_token():
     # 模拟实际请求认证入口：缺失/错误令牌拒绝，有效令牌通过。
     handler = app.Handler.__new__(app.Handler)
