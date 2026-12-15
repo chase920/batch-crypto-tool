@@ -962,6 +962,33 @@ def test_tar_archive_duplicate_member_names_roundtrip():
     assert values == [b'first-version', b'second-version']
 
 
+def test_uos_browser_fallback_uses_xdg_open_when_default_handler_fails():
+    from unittest.mock import patch
+    with patch.object(app.webbrowser, 'open', return_value=False), \\
+         patch.object(app.shutil, 'which',
+                      side_effect=lambda name: '/usr/bin/' + name
+                      if name == 'xdg-open' else None), \\
+         patch.object(app.subprocess, 'Popen') as popen:
+        assert app._open_local_ui('http://127.0.0.1:8765/')
+        popen.assert_called_once()
+        assert popen.call_args.args[0] == [
+            '/usr/bin/xdg-open', 'http://127.0.0.1:8765/']
+
+
+def test_uos_startup_diagnostic_log_is_private_and_writable():
+    path = os.path.join(TMP, 'startup-diagnostics', 'startup.log')
+    old_path = app.STARTUP_LOG_PATH
+    try:
+        app.STARTUP_LOG_PATH = path
+        app._startup_log('test startup diagnostic')
+        assert os.path.isfile(path)
+        assert 'test startup diagnostic' in open(path, encoding='utf-8').read()
+        if hasattr(os, 'getuid'):
+            assert os.stat(path).st_mode & 0o077 == 0
+    finally:
+        app.STARTUP_LOG_PATH = old_path
+
+
 if __name__ == '__main__':
     tests = [v for k, v in sorted(globals().items())
              if k.startswith('test_')]
