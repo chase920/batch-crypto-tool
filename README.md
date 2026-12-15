@@ -41,4 +41,4 @@ BENC_JOURNAL=/tmp/journal.jsonl python tests/test_regressions.py
 ## UOS 构建
 
 统信 UOS amd64 安装包由 GitHub Actions 自动构建，使用 glibc 2.17 兼容基线。
-构建环境内静态编译 OpenSSL 3.5.10，并编译带共享库的 Python 3.11.18，仅用于生成 PyInstaller 单文件程序；Python 运行时及应用依赖随程序打包，目标 UOS 不依赖系统预装的 Python，也不要求用户安装或切换 Python 版本。构建产物包含 Debian 安装包（.deb）和便携版压缩包。
+构建环境内编译并随程序打包 OpenSSL 3.5.10 运行库，并编译带共享库的 Python 3.11.18，仅用于生成 PyInstaller 单文件程序；Python 运行时及应用依赖随程序打包，目标 UOS 不依赖系统预装的 Python，也不要求用户安装或切换 Python 版本。构建产物包含 Debian 安装包（.deb）和便携版压缩包。
