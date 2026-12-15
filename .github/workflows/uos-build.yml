@@ -118,7 +118,7 @@ jobs:
           EOF
           # UOS 20/1070-era dpkg may not understand zstd-compressed control/data
           # archives. Force gzip for broad Debian/Deepin/UOS compatibility.
-          dpkg-deb --build --root-owner-group --compression=gzip "$PKG" \
+          dpkg-deb --build --root-owner-group -Zgzip "$PKG" \
             "$GITHUB_WORKSPACE/batch-crypto-tool_2.8.1_amd64.deb"
           mkdir -p "$GITHUB_WORKSPACE/uos-portable"
           cp source/dist/batch-crypto-uos "$GITHUB_WORKSPACE/uos-portable/"
