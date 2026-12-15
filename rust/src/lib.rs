@@ -4,6 +4,7 @@
 pub mod safe_fs;
 pub mod legacy_container;
 pub mod aes_zip;
+pub mod batch;
 pub mod csv_tsv;
 pub mod file_dispatch;
 
