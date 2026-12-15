@@ -14,6 +14,19 @@ from core import crypto_core as cc  # noqa: E402
 TMP = tempfile.mkdtemp(prefix='benc-test-')
 
 
+def test_page_close_sends_authenticated_keepalive_shutdown_request():
+    # sendBeacon 不能附加 X-Benc-Token，会被后端拒绝；卸载请求必须带认证头。
+    js_path = os.path.join(app.WEB_DIR, 'app.js')
+    with open(js_path, encoding='utf-8') as source:
+        js = source.read()
+    assert "window.addEventListener('beforeunload'" in js
+    assert "fetch('/api/bye'" in js
+    assert "headers: authHeaders({ 'Content-Type': 'application/json' })" in js
+    assert 'keepalive: true' in js
+    assert 'navigator.sendBeacon' not in js
+
+
+
 def write(name, data):
     path = os.path.join(TMP, name)
     os.makedirs(os.path.dirname(path), exist_ok=True)
