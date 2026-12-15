@@ -964,7 +964,8 @@ def test_tar_archive_duplicate_member_names_roundtrip():
 
 def test_uos_browser_fallback_uses_xdg_open_when_default_handler_fails():
     from unittest.mock import patch
-    with patch.object(app.webbrowser, 'open', return_value=False), \
+    # 明确模拟 Linux：Windows runner 不应走 UOS 的 xdg-open 分支。
+    with patch.object(app.sys, 'platform', 'linux'), \
          patch.object(app.shutil, 'which',
                       side_effect=lambda name: '/usr/bin/' + name
                       if name == 'xdg-open' else None), \
@@ -973,6 +974,15 @@ def test_uos_browser_fallback_uses_xdg_open_when_default_handler_fails():
         run.assert_called_once()
         assert run.call_args.args[0] == [
             '/usr/bin/xdg-open', 'http://127.0.0.1:8765/']
+
+
+def test_windows_browser_launch_uses_default_browser_api():
+    from unittest.mock import patch
+    with patch.object(app.sys, 'platform', 'win32'), \
+         patch.object(app.webbrowser, 'open', return_value=True) as browser:
+        assert app._open_local_ui('http://127.0.0.1:8765/')
+        browser.assert_called_once_with(
+            'http://127.0.0.1:8765/', new=1, autoraise=True)
 
 
 def test_uos_startup_diagnostic_log_is_private_and_writable():
