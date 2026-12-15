@@ -27,6 +27,53 @@ def test_page_close_sends_authenticated_keepalive_shutdown_request():
 
 
 
+def test_shutdown_decision_respects_grace_and_idle_heartbeat():
+    # 主动关闭必须同时满足 bye 与最后心跳宽限期，不能提前退出。
+    assert not app.shutdown_decision(105, 90, True, 99, False, grace=6)
+    assert app.shutdown_decision(107, 90, True, 99, False, grace=6)
+    # 无主动关闭请求时，仍保留心跳超时兜底。
+    assert not app.shutdown_decision(179, 90, False, 0, False, timeout=90)
+    assert app.shutdown_decision(181, 90, False, 0, False, timeout=90)
+
+
+def test_shutdown_decision_never_exits_while_task_or_keylist_is_busy():
+    # 任务运行中、密码清单尚未导出时，哪怕关闭/心跳超时也不能退出。
+    assert not app.shutdown_decision(10000, 0, True, 0, True)
+    assert not app.shutdown_decision(10000, 0, False, 0, True)
+
+
+def test_page_close_endpoint_requires_valid_token():
+    # 模拟实际请求认证入口：缺失/错误令牌拒绝，有效令牌通过。
+    handler = app.Handler.__new__(app.Handler)
+    class Headers(dict):
+        def get(self, key, default=None):
+            return super().get(key, default)
+    sent = []
+    handler._send = lambda code, body: sent.append((code, body))
+    handler.headers = Headers({'Host': '127.0.0.1:8765'})
+    assert handler._check_request(True) is False
+    assert sent[-1][0] == 403
+    handler.headers = Headers({'Host': '127.0.0.1:8765',
+                                'X-Benc-Token': 'incorrect'})
+    assert handler._check_request(True) is False
+    assert sent[-1][0] == 403
+    handler.headers = Headers({'Host': '127.0.0.1:8765',
+                                'X-Benc-Token': app.API_TOKEN})
+    assert handler._check_request(True) is True
+
+
+def test_touch_ping_cancels_pending_close():
+    # 刷新/跳转后恢复心跳必须撤销待关闭状态。
+    old_ping, old_closing = app.LAST_PING, app.CLOSING
+    try:
+        app.CLOSING = True
+        app.touch_ping()
+        assert app.CLOSING is False
+        assert app.LAST_PING > 0
+    finally:
+        app.LAST_PING, app.CLOSING = old_ping, old_closing
+
+
 def write(name, data):
     path = os.path.join(TMP, name)
     os.makedirs(os.path.dirname(path), exist_ok=True)
