@@ -17,6 +17,81 @@ v2.1 修复：
 import io
 import os
 import sys
+import shutil
+import subprocess
+import traceback
+
+STARTUP_LOG_PATH = os.path.join(
+    os.path.expanduser('~'), '.batch-crypto', 'startup.log')
+
+
+def _startup_log(stage, error=None):
+    """仅记录启动故障；日志保存在用户目录且权限限制为 0600。"""
+    try:
+        os.makedirs(os.path.dirname(STARTUP_LOG_PATH), mode=0o700,
+                    exist_ok=True)
+        detail = '' if error is None else '\\n' + ''.join(
+            traceback.format_exception(type(error), error,
+                                       error.__traceback__))
+        stamp = time.strftime('%Y-%m-%dT%H:%M:%S')
+        with open(STARTUP_LOG_PATH, 'a', encoding='utf-8') as f:
+            f.write('[%s] %s%s\\n' % (stamp, stage, detail))
+        try:
+            os.chmod(STARTUP_LOG_PATH, 0o600)
+        except OSError:
+            pass
+    except Exception:
+        pass
+
+
+def _notify_startup_error(message):
+    """在 UOS 图形桌面提供可见提示；失败时仍保留诊断日志。"""
+    if sys.platform != 'linux':
+        return
+    executable = shutil.which('notify-send')
+    if executable:
+        try:
+            subprocess.Popen(
+                [executable, '批量加解密工具启动失败', message],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, start_new_session=True)
+        except Exception:
+            pass
+
+
+def _open_local_ui(url):
+    """优先使用系统默认浏览器，失败时逐级回退到 UOS 常见启动器。"""
+    if os.environ.get('BENC_NO_BROWSER') == '1':
+        return False
+    try:
+        if webbrowser.open(url, new=1, autoraise=True):
+            return True
+    except Exception as exc:
+        _startup_log('默认浏览器启动失败', exc)
+    candidates = (
+        ('xdg-open', url),
+        ('gio', 'open', url),
+        ('firefox', url),
+        ('chromium', url),
+        ('chromium-browser', url),
+        ('google-chrome', url),
+    )
+    for args in candidates:
+        executable = shutil.which(args[0])
+        if not executable:
+            continue
+        try:
+            subprocess.Popen(
+                [executable, *args[1:]],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, start_new_session=True)
+            return True
+        except Exception as exc:
+            _startup_log('浏览器回退启动失败：%s' % args[0], exc)
+    _startup_log('未找到可用的图形浏览器；本地服务可能已启动但界面未打开')
+    _notify_startup_error(
+        '未能自动打开浏览器。请检查系统默认浏览器，或查看 ~/.batch-crypto/startup.log')
+    return False
 
 try:
     if sys.stdout is None:
@@ -62,7 +137,7 @@ from core import crypto_core  # noqa: E402
 
 PORT = int(os.environ.get('BENC_PORT', '8765'))
 WEB_DIR = os.path.join(BASE_DIR, 'web')
-VERSION = '2.8.0'
+VERSION = '2.8.1'
 
 TASK = {
     'running': False, 'finished': False, 'mode': None, 'total': 0,
@@ -1725,11 +1800,12 @@ def watchdog():
         threading.Thread(target=server.shutdown, daemon=True).start()
 
 
-def main():
+def _run_server():
     port = PORT
     try:
         server = ThreadingHTTPServer(('127.0.0.1', port), Handler)
     except OSError:
+        # 默认端口被占用时使用系统分配端口，避免误连到其他本地服务。
         server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
         port = server.server_address[1]
     server.daemon_threads = True
@@ -1750,19 +1826,26 @@ def main():
             print('检测到 %d 个上次异常退出未完成的加密记录，'
                   '密码已保存在加密日志中，可在界面导出清单恢复。'
                   % len(rec))
-    except Exception:
-        pass
+    except Exception as exc:
+        _startup_log('读取异常退出恢复记录失败', exc)
     threading.Thread(target=watchdog, daemon=True).start()
-    try:
-        webbrowser.open(url)
-    except Exception:
-        pass
+    _open_local_ui(url)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print('\n正在退出...')
+        print('\\n正在退出...')
     finally:
         server.server_close()
+
+
+def main():
+    try:
+        _run_server()
+    except Exception as exc:
+        _startup_log('应用主启动流程异常', exc)
+        _notify_startup_error(
+            '程序未能正常启动。请将 ~/.batch-crypto/startup.log 提供给技术支持。')
+        raise
 
 
 if __name__ == '__main__':
