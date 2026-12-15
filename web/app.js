@@ -657,7 +657,11 @@ function updateProgress(t) {
 
   if (t.running) {
     label.textContent = (isEnc ? '正在加密 ' : '正在解密 ') + `${t.done}/${t.total}`;
-    current.textContent = t.current ? `处理中：${t.current}` : '准备中…';
+    const byteProgress = t.current_total_bytes > 0
+      ? `（${fmtSize(t.current_bytes)} / ${fmtSize(t.current_total_bytes)}）` : '';
+    current.textContent = t.stalled
+      ? `进度超过 120 秒未更新：${t.current || '当前文件'}。任务仍在后台运行，可尝试停止。`
+      : (t.current ? `处理中：${t.current}${byteProgress}` : '准备中…');
     return;
   }
   if (!t.finished) return;

@@ -177,7 +177,7 @@ def _is_pdf_encrypted(path):
             size = f.tell()
             f.seek(max(0, size - 2 * 1024 * 1024))
             tail = f.read()
-        return bool(re.search(rb'/Encrypt\\b', tail))
+        return bool(re.search(rb'/Encrypt\b', tail))
     except Exception:
         return False
 
@@ -998,7 +998,8 @@ def _zip_entry_name(info):
         return info.filename
 
 
-def encrypt_zip(src_path, dst_path, password):
+def encrypt_zip(src_path, dst_path, password, cancel_check=None,
+                progress_callback=None):
     if not password:
         raise ValueError('密码不能为空')
     import pyzipper
@@ -1006,16 +1007,36 @@ def encrypt_zip(src_path, dst_path, password):
     arcname = os.path.basename(src_path)
     tmp = dst_path + '.benc_tmp'
     digest = _hashlib.sha256()
+    total_size = os.path.getsize(src_path)
+    processed = 0
     with open(src_path, 'rb') as source:
-        for chunk in iter(lambda: source.read(1024 * 1024), b''):
+        while True:
+            _raise_if_cancelled(cancel_check)
+            chunk = source.read(1024 * 256)
+            if not chunk:
+                break
             digest.update(chunk)
+            processed += len(chunk)
+            if progress_callback is not None:
+                progress_callback(processed, total_size)
     expected_digest = digest.digest()
     try:
         with pyzipper.AESZipFile(
                 tmp, 'w', compression=pyzipper.ZIP_DEFLATED,
                 encryption=pyzipper.WZ_AES) as z:
             z.setpassword(password.encode('utf-8'))
-            z.write(src_path, arcname)
+            processed = 0
+            with open(src_path, 'rb') as source, z.open(arcname, 'w') as encrypted_dest:
+                while True:
+                    _raise_if_cancelled(cancel_check)
+                    chunk = source.read(1024 * 256)
+                    if not chunk:
+                        break
+                    encrypted_dest.write(chunk)
+                    processed += len(chunk)
+                    if progress_callback is not None:
+                        progress_callback(processed, total_size)
+        _raise_if_cancelled(cancel_check)
         # 删除明文源文件前，实际用密码读回 ZIP 条目并逐字节校验。
         check_hash = _hashlib.sha256()
         with pyzipper.AESZipFile(tmp, 'r') as check:
@@ -1024,8 +1045,13 @@ def encrypt_zip(src_path, dst_path, password):
             if names != [arcname]:
                 raise IOError('密码 ZIP 校验失败：内部文件名不一致')
             with check.open(arcname, 'r') as encrypted_source:
-                for chunk in iter(lambda: encrypted_source.read(1024 * 1024), b''):
+                while True:
+                    _raise_if_cancelled(cancel_check)
+                    chunk = encrypted_source.read(1024 * 256)
+                    if not chunk:
+                        break
                     check_hash.update(chunk)
+        _raise_if_cancelled(cancel_check)
         if check_hash.digest() != expected_digest:
             raise IOError('密码 ZIP 校验失败：解密后的内容与原文件不一致')
         os.replace(tmp, dst_path)
@@ -1040,7 +1066,8 @@ def encrypt_zip(src_path, dst_path, password):
     return os.path.getsize(src_path)
 
 
-def decrypt_zip(src_path, out_path, password):
+def decrypt_zip(src_path, out_path, password, cancel_check=None,
+                progress_callback=None):
     import shutil
     import pyzipper
     parent = os.path.dirname(out_path)
@@ -1053,8 +1080,19 @@ def decrypt_zip(src_path, out_path, password):
             names = [n for n in z.namelist() if not n.endswith('/')]
             if not names:
                 raise ValueError('压缩包内没有文件')
+            total_size = max(0, int(z.getinfo(names[0]).file_size))
+            processed = 0
             with z.open(names[0]) as src, open(tmp, 'wb') as dst:
-                shutil.copyfileobj(src, dst, 1024 * 256)
+                while True:
+                    _raise_if_cancelled(cancel_check)
+                    chunk = src.read(1024 * 256)
+                    if not chunk:
+                        break
+                    dst.write(chunk)
+                    processed += len(chunk)
+                    if progress_callback is not None:
+                        progress_callback(processed, total_size)
+        _raise_if_cancelled(cancel_check)
         os.replace(tmp, out_path)
     except RuntimeError as e:
         raise ValueError('密码错误或压缩包已损坏：%s' % e)
@@ -1110,7 +1148,13 @@ def _derive_keys(password, salt, iterations=ITERATIONS):
     return dk[:32], dk[32:]
 
 
-def encrypt_file(src_path, dst_path, password):
+def _raise_if_cancelled(cancel_check):
+    if cancel_check is not None and cancel_check():
+        raise InterruptedError('用户已请求停止当前文件处理')
+
+
+def encrypt_file(src_path, dst_path, password, cancel_check=None,
+                 progress_callback=None):
     """流式 AES-256-CTR + HMAC-SHA256（格式 v2），大文件不占内存。
     旧 v1（AES-GCM 整文件）仍可解密。"""
     import hashlib as _h
@@ -1125,10 +1169,12 @@ def encrypt_file(src_path, dst_path, password):
     enc = cipher.encryptor()
     tmp = dst_path + '.benc_tmp'
     total = 0
+    total_size = os.path.getsize(src_path)
     try:
         with open(src_path, 'rb') as fin, open(tmp, 'wb') as fout:
             fout.write(header)
             while True:
+                _raise_if_cancelled(cancel_check)
                 chunk = fin.read(1024 * 256)
                 if not chunk:
                     break
@@ -1136,11 +1182,14 @@ def encrypt_file(src_path, dst_path, password):
                 ct = enc.update(chunk)
                 mac.update(ct)
                 fout.write(ct)
+                if progress_callback is not None:
+                    progress_callback(total, total_size)
             tail = enc.finalize()
             if tail:
                 mac.update(tail)
                 fout.write(tail)
             fout.write(mac.digest())
+        _raise_if_cancelled(cancel_check)
         os.replace(tmp, dst_path)
     finally:
         if os.path.exists(tmp):
@@ -1151,7 +1200,8 @@ def encrypt_file(src_path, dst_path, password):
     return total
 
 
-def decrypt_file(src_path, dst_path, password):
+def decrypt_file(src_path, dst_path, password, cancel_check=None,
+                 progress_callback=None):
     import hashlib as _h
     import hmac as _hmac
     with open(src_path, 'rb') as f:
@@ -1184,20 +1234,27 @@ def decrypt_file(src_path, dst_path, password):
     dec = cipher.decryptor()
     tmp = dst_path + '.benc_tmp'
     remaining = size - head_len - 32
+    payload_size = remaining
+    processed = 0
     try:
         with open(src_path, 'rb') as fin, open(tmp, 'wb') as fout:
             fin.seek(head_len)
             while remaining > 0:
+                _raise_if_cancelled(cancel_check)
                 chunk = fin.read(min(1024 * 256, remaining))
                 if not chunk:
                     break
                 remaining -= len(chunk)
+                processed += len(chunk)
                 mac.update(chunk)
                 fout.write(dec.update(chunk))
+                if progress_callback is not None:
+                    progress_callback(processed, payload_size)
             fout.write(dec.finalize())
             stored = fin.read(32)
         if not _hmac.compare_digest(mac.digest(), stored):
             raise ValueError('密码错误或文件已损坏')
+        _raise_if_cancelled(cancel_check)
         os.replace(tmp, dst_path)
     finally:
         if os.path.exists(tmp):
@@ -1329,7 +1386,8 @@ def is_zip_container_ext(path):
     return ext_of(path) in ZIP_CONTAINER_EXTS
 
 
-def _rewrite_zip(path, password, encrypt):
+def _rewrite_zip(path, password, encrypt, cancel_check=None,
+                 progress_callback=None):
     import shutil
     import zipfile
     import pyzipper
@@ -1352,7 +1410,11 @@ def _rewrite_zip(path, password, encrypt):
                 info_cls = zipfile.ZipInfo
             with zout:
                 zout.comment = comment
-                for info in zin.infolist():
+                infos = zin.infolist()
+                total_size = sum(max(0, int(i.file_size)) for i in infos)
+                processed = 0
+                for info in infos:
+                    _raise_if_cancelled(cancel_check)
                     name = _zip_entry_name(info)
                     zi = info_cls(name, info.date_time)
                     zi.external_attr = info.external_attr
@@ -1365,8 +1427,17 @@ def _rewrite_zip(path, password, encrypt):
                     else:
                         with zin.open(info) as src, \
                                 zout.open(zi, 'w') as dst:
-                            shutil.copyfileobj(src, dst, 1024 * 256)
+                            while True:
+                                _raise_if_cancelled(cancel_check)
+                                chunk = src.read(1024 * 256)
+                                if not chunk:
+                                    break
+                                dst.write(chunk)
+                                processed += len(chunk)
+                                if progress_callback is not None:
+                                    progress_callback(processed, total_size)
                     count += 1
+        _raise_if_cancelled(cancel_check)
         os.replace(tmp, path)
     except RuntimeError as e:
         raise ValueError('密码错误或压缩包已损坏：%s' % e)
@@ -1379,24 +1450,28 @@ def _rewrite_zip(path, password, encrypt):
     return count
 
 
-def encrypt_zip_inplace(path, password):
+def encrypt_zip_inplace(path, password, cancel_check=None,
+                        progress_callback=None):
     """给 .zip 本身加 AES 密码：条目原样保留（GBK 条目名转 UTF-8
     标记，不再乱码），文件名不变，压缩软件打开弹密码框。"""
     if not password:
         raise ValueError('密码不能为空')
     if is_zip_encrypted(path):
         raise ValueError('压缩包已经设置了密码')
-    count = _rewrite_zip(path, password, True)
+    count = _rewrite_zip(path, password, True, cancel_check,
+                         progress_callback)
     if not is_zip_encrypted(path):
         raise IOError('ZIP 原地加密后校验失败：未检测到加密标记')
     return count
 
 
-def decrypt_zip_inplace(path, password):
+def decrypt_zip_inplace(path, password, cancel_check=None,
+                        progress_callback=None):
     """去掉 .zip 本身的密码，条目、注释与文件名不变。"""
     if not password:
         raise ValueError('密码不能为空')
-    count = _rewrite_zip(path, password, False)
+    count = _rewrite_zip(path, password, False, cancel_check,
+                         progress_callback)
     if is_zip_encrypted(path):
         raise IOError('ZIP 解密后校验失败：仍检测到加密标记')
     return count
@@ -2107,12 +2182,12 @@ def decrypt_archive_zip(zip_path, password, remove_source=True):
                             tar.addfile(info)
                         elif (mode_bits & 0o170000) == 0o120000:
                             info.type = tarfile.SYMTYPE
-                            info.linkname = z.read(name).decode(
+                            info.linkname = z.read(zi).decode(
                                 'utf-8', 'replace')
                             tar.addfile(info)
                         else:
                             info.size = zi.file_size
-                            with z.open(name) as src:
+                            with z.open(zi) as src:
                                 tar.addfile(info, src)
             else:
                 files = [n for n in names if not n.endswith('/')]

@@ -569,6 +569,314 @@ def test_streaming_enc_format():
         pass
 
 
+
+def test_stream_encrypt_cancellation_preserves_destination():
+    src = write('cancel-source.bin', b'A' * (1024 * 1024 * 2))
+    dst = os.path.join(TMP, 'cancel-destination.enc')
+    with open(dst, 'wb') as f:
+        f.write(b'previous-good-output')
+    cancelled = {'value': False}
+    def progress(done, total):
+        if done:
+            cancelled['value'] = True
+    try:
+        cc.encrypt_file(src, dst, 'CancelTest123',
+                        lambda: cancelled['value'], progress)
+        assert False, '应在分块边界响应停止'
+    except InterruptedError:
+        pass
+    assert open(dst, 'rb').read() == b'previous-good-output'
+    assert not os.path.exists(dst + '.benc_tmp')
+
+
+def test_zip_inplace_cancellation_keeps_original():
+    import zipfile
+    path = os.path.join(TMP, 'cancel-archive.zip')
+    with zipfile.ZipFile(path, 'w', compression=zipfile.ZIP_DEFLATED) as z:
+        z.writestr('large.bin', b'Z' * (1024 * 1024 * 2))
+    original = open(path, 'rb').read()
+    cancelled = {'value': False}
+    def progress(done, total):
+        if done:
+            cancelled['value'] = True
+    try:
+        cc.encrypt_zip_inplace(path, 'CancelTest123',
+                               lambda: cancelled['value'], progress)
+        assert False, '应在 ZIP 数据块边界响应停止'
+    except InterruptedError:
+        pass
+    assert open(path, 'rb').read() == original
+    assert not cc.is_zip_encrypted(path)
+    assert not os.path.exists(path + '.benc_tmp')
+
+
+def test_run_task_always_releases_run_lock_and_finishes_state():
+    assert not app.RUN_LOCK.locked()
+    app.RUN_LOCK.acquire()
+    app.run_task(files=['invalid-item'], mode='encrypt', password='x')
+    assert app.TASK['running'] is False
+    assert app.TASK['finished'] is True
+    assert not app.RUN_LOCK.locked()
+
+
+
+# ---------------------------------------------------------------------------
+# 紧急稳定性验收：空文件、异常 ZIP、错误密码、写盘失败与大文件
+# ---------------------------------------------------------------------------
+
+def test_empty_file_and_unicode_filename_zip_roundtrip():
+    p = write('异常场景/空 文件_中文 #1%.csv', b'')
+    zpath = p + '.zip'
+    assert cc.encrypt_zip(p, zpath, 'EmptyFile123') == 0
+    assert cc.is_zip_encrypted(zpath)
+    out = os.path.join(TMP, '恢复目录', os.path.basename(p))
+    assert cc.decrypt_zip(zpath, out, 'EmptyFile123') == 0
+    assert os.path.exists(out) and os.path.getsize(out) == 0
+
+
+def test_wrong_zip_password_preserves_existing_destination():
+    p = write('wrong-password-source.bin', b'confidential payload')
+    zpath = p + '.zip'
+    cc.encrypt_zip(p, zpath, 'CorrectPassword123')
+    out = os.path.join(TMP, 'wrong-password-output.bin')
+    sentinel = b'PREVIOUS_VALID_OUTPUT'
+    with open(out, 'wb') as f:
+        f.write(sentinel)
+    failed = False
+    try:
+        cc.decrypt_zip(zpath, out, 'DefinitelyWrongPassword')
+    except Exception:
+        failed = True
+    assert failed, '错误密码不应解密成功'
+    assert open(out, 'rb').read() == sentinel
+    assert not os.path.exists(out + '.benc_tmp')
+
+
+def test_truncated_zip_preserves_destination_and_cleans_temp():
+    p = write('truncated.zip', bytes.fromhex('504b0304') + b'broken-central-directory')
+    original = open(p, 'rb').read()
+    out = os.path.join(TMP, 'truncated-output.bin')
+    sentinel = b'KEEP_EXISTING_FILE'
+    with open(out, 'wb') as f:
+        f.write(sentinel)
+    failed = False
+    try:
+        cc.decrypt_zip(p, out, 'AnyPassword123')
+    except Exception:
+        failed = True
+    assert failed, '损坏 ZIP 不应解密成功'
+    assert open(p, 'rb').read() == original
+    assert open(out, 'rb').read() == sentinel
+    assert not os.path.exists(out + '.benc_tmp')
+
+
+def test_zip_encrypt_replace_failure_preserves_source_and_target():
+    p = write('replace-failure-source.bin', b'important original bytes')
+    original = open(p, 'rb').read()
+    dst = p + '.zip'
+    sentinel = b'PREVIOUS_TARGET_MUST_SURVIVE'
+    with open(dst, 'wb') as f:
+        f.write(sentinel)
+    real_replace = cc.os.replace
+    def fail_replace(_src, _dst):
+        raise OSError('simulated disk/replace failure')
+    cc.os.replace = fail_replace
+    try:
+        try:
+            cc.encrypt_zip(p, dst, 'ReplaceFailure123')
+            raise AssertionError('模拟替换失败后不应报告成功')
+        except OSError:
+            pass
+    finally:
+        cc.os.replace = real_replace
+    assert open(p, 'rb').read() == original
+    assert open(dst, 'rb').read() == sentinel
+    assert not os.path.exists(dst + '.benc_tmp')
+
+
+def test_large_aes_zip_roundtrip_integrity():
+    data = os.urandom(4 * 1024 * 1024)
+    p = write('large-random.bin', data)
+    zpath = p + '.zip'
+    cc.encrypt_zip(p, zpath, 'LargeFilePassword123')
+    out = os.path.join(TMP, 'large-random-restored.bin')
+    cc.decrypt_zip(zpath, out, 'LargeFilePassword123')
+    import hashlib as _hashlib
+    assert _hashlib.sha256(open(out, 'rb').read()).digest() == _hashlib.sha256(data).digest()
+
+
+
+def test_pdf_encryption_fallback_when_parser_fails():
+    # 解析器遇到损坏/非标准 PDF 时，尾部 /Encrypt 仍必须被识别。
+    import pypdf
+    encrypted = write('fallback-encrypted.pdf',
+                      b'%PDF-1.4\\ntrailer << /Encrypt 42 0 R >>\\n%%EOF')
+    plain = write('fallback-plain.pdf',
+                  b'%PDF-1.4\\ntrailer << /Root 1 0 R >>\\n%%EOF')
+    original_reader = pypdf.PdfReader
+    class BrokenReader:
+        def __init__(self, *args, **kwargs):
+            raise ValueError('simulated parser failure')
+    pypdf.PdfReader = BrokenReader
+    try:
+        assert cc._is_pdf_encrypted(encrypted) is True
+        assert cc.is_office_encrypted(encrypted) is True
+        assert cc.detect_file(encrypted)['encrypted'] is True
+        assert cc._is_pdf_encrypted(plain) is False
+        assert cc.detect_file(plain)['encrypted'] is False
+    finally:
+        pypdf.PdfReader = original_reader
+
+
+
+
+def test_small_ooxml_office_encryption_roundtrip():
+    # 生成小于 4 KiB 的合法 XLSX，覆盖 CFB mini-stream 边界。
+    import zipfile
+    import openpyxl
+    from xml.etree import ElementTree as ET
+    wb = openpyxl.Workbook()
+    wb.active['A1'] = 'mini-stream-boundary'
+    raw = io.BytesIO()
+    wb.save(raw)
+    with zipfile.ZipFile(io.BytesIO(raw.getvalue()), 'r') as src:
+        parts = {name: src.read(name) for name in (
+            '[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml',
+            'xl/_rels/workbook.xml.rels', 'xl/worksheets/sheet1.xml')}
+    content_types = ET.fromstring(parts['[Content_Types].xml'])
+    for node in list(content_types):
+        if node.tag.endswith('Override') and node.attrib.get('PartName') not in (
+                '/xl/worksheets/sheet1.xml', '/xl/workbook.xml'):
+            content_types.remove(node)
+    root_rels = ET.fromstring(parts['_rels/.rels'])
+    for node in list(root_rels):
+        if not node.attrib.get('Type', '').endswith('/officeDocument'):
+            root_rels.remove(node)
+    book_rels = ET.fromstring(parts['xl/_rels/workbook.xml.rels'])
+    for node in list(book_rels):
+        if not node.attrib.get('Type', '').endswith('/worksheet'):
+            book_rels.remove(node)
+    mini = io.BytesIO()
+    with zipfile.ZipFile(mini, 'w', zipfile.ZIP_DEFLATED) as dst:
+        # 保留 Content_Types.xml 的默认命名空间形式；
+        # msoffcrypto 的 OOXML 检测按 XML tagName == "Types" 判断。
+        dst.writestr('[Content_Types].xml', parts['[Content_Types].xml'])
+        dst.writestr('_rels/.rels',
+                     ET.tostring(root_rels, encoding='utf-8',
+                                 xml_declaration=True))
+        dst.writestr('xl/workbook.xml', parts['xl/workbook.xml'])
+        dst.writestr('xl/_rels/workbook.xml.rels',
+                     ET.tostring(book_rels, encoding='utf-8',
+                                 xml_declaration=True))
+        dst.writestr('xl/worksheets/sheet1.xml',
+                     parts['xl/worksheets/sheet1.xml'])
+    data = mini.getvalue()
+    assert len(data) < 4096, len(data)
+    path = write('small-mini-stream.xlsx', data)
+    password = 'MiniStreamBoundary123'
+    cc.encrypt_office_inplace(path, password)
+    assert cc.is_office_encrypted(path)
+    cc.decrypt_office_inplace(path, password)
+    restored = openpyxl.load_workbook(path, read_only=True)
+    try:
+        assert restored.active['A1'].value == 'mini-stream-boundary'
+    finally:
+        restored.close()
+
+
+
+def test_zip_slip_entries_are_never_extracted():
+    # 即使归档包含 ../ 与绝对路径条目，本工具也只在 ZIP 内重写，不落地解压。
+    import zipfile
+    path = os.path.join(TMP, 'zip-slip-input.zip')
+    outside_name = os.path.basename(TMP) + '_zip_slip_sentinel.txt'
+    outside = os.path.join(os.path.dirname(TMP), outside_name)
+    if os.path.exists(outside):
+        os.remove(outside)
+    names = ['../' + outside_name, '/absolute/path.txt',
+             'C:/Windows/system.ini', 'normal/../nested.txt']
+    with zipfile.ZipFile(path, 'w') as z:
+        for name in names:
+            z.writestr(name, b'payload')
+    cc.encrypt_zip_inplace(path, 'ZipSlipPassword123')
+    assert cc.is_zip_encrypted(path)
+    cc.decrypt_zip_inplace(path, 'ZipSlipPassword123')
+    assert set(cc.zip_inner_names(path)) == set(names)
+    assert not os.path.exists(outside)
+
+
+def test_wrong_password_zip_inplace_preserves_encrypted_archive():
+    import zipfile
+    path = os.path.join(TMP, 'wrong-password-inplace.zip')
+    with zipfile.ZipFile(path, 'w') as z:
+        z.writestr('payload.txt', b'protected payload')
+    cc.encrypt_zip_inplace(path, 'CorrectInplacePassword123')
+    encrypted = open(path, 'rb').read()
+    failed = False
+    try:
+        cc.decrypt_zip_inplace(path, 'WrongInplacePassword123')
+    except Exception:
+        failed = True
+    assert failed, '错误密码不应移除 ZIP 加密'
+    assert open(path, 'rb').read() == encrypted
+    assert cc.is_zip_encrypted(path)
+    assert not os.path.exists(path + '.benc_tmp')
+
+
+def test_high_compression_ratio_archive_streaming_roundtrip():
+    import zipfile
+    import hashlib as _hashlib
+    payload = b'A' * (8 * 1024 * 1024)
+    path = os.path.join(TMP, 'high-ratio.zip')
+    with zipfile.ZipFile(path, 'w', compression=zipfile.ZIP_DEFLATED) as z:
+        z.writestr('repetitive.bin', payload)
+    cc.encrypt_zip_inplace(path, 'HighRatioPassword123')
+    assert cc.is_zip_encrypted(path)
+    cc.decrypt_zip_inplace(path, 'HighRatioPassword123')
+    with zipfile.ZipFile(path, 'r') as z:
+        restored = z.read('repetitive.bin')
+    assert len(restored) == len(payload)
+    assert _hashlib.sha256(restored).digest() == _hashlib.sha256(payload).digest()
+
+
+
+def test_small_aes_zip_hides_plaintext_crc():
+    # CVE-2026-44722：AES ZIP 小文件不应在 ZIP 头暴露明文 CRC32。
+    import pyzipper
+    path = write('low-entropy-small.txt', b'AAAA')
+    zpath = path + '.zip'
+    password = 'SmallCRCPassword123'
+    cc.encrypt_zip(path, zpath, password)
+    with pyzipper.AESZipFile(zpath, 'r') as archive:
+        info = archive.infolist()[0]
+        assert info.CRC == 0, 'AES-256 ZIP 头不应暴露小文件明文 CRC32'
+        archive.setpassword(password.encode('utf-8'))
+        assert archive.read(info) == b'AAAA'
+
+
+
+def test_tar_archive_duplicate_member_names_roundtrip():
+    # ZIP 允许重复条目名；必须按 ZipInfo 读取每个独立成员，不能总读到最后一个。
+    import tarfile
+    path = os.path.join(TMP, 'duplicate-members.tar')
+    with tarfile.open(path, 'w') as archive:
+        for payload in (b'first-version', b'second-version'):
+            info = tarfile.TarInfo('duplicate.txt')
+            info.size = len(payload)
+            archive.addfile(info, io.BytesIO(payload))
+    password = 'DuplicateMembersPassword123'
+    zpath = cc.convert_archive_to_encrypted_zip(
+        path, password, remove_source=False)
+    restored_path = cc.decrypt_archive_zip(
+        zpath, password, remove_source=False)
+    assert restored_path
+    with tarfile.open(restored_path, 'r') as restored:
+        members = restored.getmembers()
+        values = [restored.extractfile(member).read() for member in members]
+    assert [m.name for m in members] == ['duplicate.txt', 'duplicate.txt']
+    assert values == [b'first-version', b'second-version']
+
+
 if __name__ == '__main__':
     tests = [v for k, v in sorted(globals().items())
              if k.startswith('test_')]
