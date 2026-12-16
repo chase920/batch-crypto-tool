@@ -5,6 +5,7 @@ on:
     branches: [rust-tauri-rewrite-v2]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
