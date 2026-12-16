@@ -95,9 +95,12 @@ mod tests {
         let source = dir.path().join("source.csv");
         fs::write(&source, b"x,y\\r\\n1,2\\r\\n").unwrap();
         let encrypted = crate::csv_tsv::encrypt_csv_tsv(&source, "right").unwrap();
+        let wrong_source = dir.path().join("wrong-source.csv");
+        fs::write(&wrong_source, b"secret,data\\r\\n9,8\\r\\n").unwrap();
+        let encrypted_wrong = crate::csv_tsv::encrypt_csv_tsv(&wrong_source, "different-password").unwrap();
         let items = vec![
             BatchItem { source: encrypted.clone(), destination: None },
-            BatchItem { source: encrypted.clone(), destination: Some(dir.path().join("wrong.csv")) },
+            BatchItem { source: encrypted_wrong, destination: Some(dir.path().join("wrong.csv")) },
             BatchItem { source: encrypted, destination: Some(dir.path().join("restored.csv")) },
         ];
         let report = run_batch(BatchAction::Decrypt, &items, "right", |_, _, _, _| {});
