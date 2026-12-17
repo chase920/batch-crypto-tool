@@ -726,8 +726,38 @@ async function forceExportOnce() {
 }
 
 async function checkService() {
-  try {
-    const res = await fetch('/api/ping', { headers: authHeaders() }); const d = await res.json();
-    if (!d.ok) throw new Error(); setStatus('服务已就绪', 'ready');
-  } catch (e) { setStatus('服务连接失败', 'busy'); }
+  const notice = $('startupNotice');
+  let attempts = 0;
+  while (attempts < 120) {
+    attempts += 1;
+    try {
+      const res = await fetch('/api/ping', { headers: authHeaders() });
+      const d = await res.json();
+      if (d.ready) {
+        notice.classList.add('hidden');
+        notice.classList.remove('error');
+        setStatus('服务已就绪', 'ready');
+        return;
+      }
+      notice.classList.remove('hidden');
+      if (d.error) {
+        notice.classList.add('error');
+        notice.textContent = '加密引擎初始化失败：' + d.error +
+          '。请查看 ~/.batch-crypto/startup.log';
+        setStatus('初始化失败', 'busy');
+        return;
+      }
+      notice.textContent = '页面已打开，正在初始化加密引擎与恢复记录，请稍候…';
+      setStatus('正在初始化…', 'busy');
+    } catch (e) {
+      notice.classList.remove('hidden');
+      notice.textContent = '正在连接本地服务，请稍候…';
+      setStatus('正在连接…', 'busy');
+    }
+    await new Promise(resolve => setTimeout(resolve, 500));
+  }
+  notice.classList.remove('hidden');
+  notice.classList.add('error');
+  notice.textContent = '初始化超时。请关闭软件后重新启动，并查看 ~/.batch-crypto/startup.log';
+  setStatus('初始化超时', 'busy');
 }

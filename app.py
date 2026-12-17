@@ -17,6 +17,101 @@ v2.1 修复：
 import io
 import os
 import sys
+import shutil
+import subprocess
+import traceback
+import time  # Needed by startup diagnostics before application imports.
+
+STARTUP_LOG_PATH = os.path.join(
+    os.path.expanduser('~'), '.batch-crypto', 'startup.log')
+
+
+def _startup_log(stage, error=None):
+    """仅记录启动故障；日志保存在用户目录且权限限制为 0600。"""
+    try:
+        os.makedirs(os.path.dirname(STARTUP_LOG_PATH), mode=0o700,
+                    exist_ok=True)
+        detail = '' if error is None else '\n' + ''.join(
+            traceback.format_exception(type(error), error,
+                                       error.__traceback__))
+        stamp = time.strftime('%Y-%m-%dT%H:%M:%S')
+        with open(STARTUP_LOG_PATH, 'a', encoding='utf-8') as f:
+            f.write('[%s] %s%s\n' % (stamp, stage, detail))
+        try:
+            os.chmod(STARTUP_LOG_PATH, 0o600)
+        except OSError:
+            pass
+    except Exception:
+        pass
+
+
+def _notify_startup_error(message):
+    """在 UOS 图形桌面提供可见提示；失败时仍保留诊断日志。"""
+    if sys.platform != 'linux':
+        return
+    executable = shutil.which('notify-send')
+    if executable:
+        try:
+            subprocess.Popen(
+                [executable, '批量加解密工具启动失败', message],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, start_new_session=True)
+        except Exception:
+            pass
+
+
+def _open_local_ui(url):
+    """使用 UOS 桌面启动器并检查退出状态，失败时再尝试常见浏览器。"""
+    if os.environ.get('BENC_NO_BROWSER') == '1':
+        return False
+    if sys.platform != 'linux':
+        try:
+            return bool(webbrowser.open(url, new=1, autoraise=True))
+        except Exception as exc:
+            _startup_log('默认浏览器启动失败', exc)
+            return False
+
+    # webbrowser.open 在 Linux 上可能只报告 xdg-open 已被派生，
+    # 无法发现 xdg-open 随后因默认浏览器缺失而退出；这里检查真实退出码。
+    launchers = (
+        ('xdg-open', [url]),
+        ('gio', ['open', url]),
+    )
+    for name, arguments in launchers:
+        executable = shutil.which(name)
+        if not executable:
+            continue
+        try:
+            result = subprocess.run(
+                [executable, *arguments], stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                timeout=8, check=False)
+            if result.returncode == 0:
+                return True
+            _startup_log(
+                '%s 启动浏览器失败（退出码 %s）' % (name, result.returncode),
+                RuntimeError(result.stderr.decode('utf-8', errors='replace')[-1000:]))
+        except Exception as exc:
+            _startup_log('%s 启动浏览器异常' % name, exc)
+
+    for name in ('firefox', 'chromium', 'chromium-browser',
+                 'google-chrome'):
+        executable = shutil.which(name)
+        if not executable:
+            continue
+        try:
+            subprocess.Popen(
+                [executable, url], stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                start_new_session=True)
+            return True
+        except Exception as exc:
+            _startup_log('%s 浏览器启动失败' % name, exc)
+    _startup_log('未找到可用的图形浏览器；本地服务可能已启动但界面未打开')
+    _notify_startup_error(
+        '未能自动打开浏览器。请检查系统默认浏览器，或查看 ~/.batch-crypto/startup.log')
+    return False
+
 
 try:
     if sys.stdout is None:
@@ -48,7 +143,6 @@ import secrets
 import string
 import tempfile
 import threading
-import time
 import webbrowser
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -58,11 +152,52 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 if getattr(sys, 'frozen', False) and hasattr(sys, '_MEIPASS'):
     BASE_DIR = sys._MEIPASS
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from core import crypto_core  # noqa: E402
+
+# 加密核心延迟到 HTTP 页面可见后加载，避免重型依赖阻塞首屏。
+# API 在 CORE_READY 前拒绝执行，防止初始化期间误操作。
+crypto_core = None
+CORE_READY = threading.Event()
+CORE_ERROR = {'message': ''}
+
+
+def _initialize_runtime():
+    global crypto_core
+    try:
+        from core import crypto_core as _crypto_core
+        crypto_core = _crypto_core
+    except Exception as exc:
+        CORE_ERROR['message'] = str(exc)
+        _startup_log('加载加密核心失败', exc)
+        _notify_startup_error(
+            '加密引擎初始化失败。请查看 ~/.batch-crypto/startup.log。')
+        CORE_READY.set()
+        return
+
+    # 恢复记录扫描不是加密核心可用的前置条件；即使日志损坏，
+    # 也不能因此让整个工具无法使用。恢复异常单独记录。
+    try:
+        rec = recovery_items()
+        if rec:
+            print('检测到 %d 个上次异常退出未完成的加密记录，'
+                  '密码已保存在加密日志中，可在界面导出清单恢复。'
+                  % len(rec))
+    except Exception as exc:
+        _startup_log('读取异常退出恢复记录失败', exc)
+    finally:
+        CORE_READY.set()
+
+
+def runtime_status():
+    if not CORE_READY.is_set():
+        return {'ready': False, 'initializing': True, 'error': ''}
+    error = CORE_ERROR.get('message', '')
+    return {'ready': not bool(error), 'initializing': False,
+            'error': error}
+
 
 PORT = int(os.environ.get('BENC_PORT', '8765'))
 WEB_DIR = os.path.join(BASE_DIR, 'web')
-VERSION = '2.8.0'
+VERSION = '2.8.2'
 
 TASK = {
     'running': False, 'finished': False, 'mode': None, 'total': 0,
@@ -1236,7 +1371,9 @@ class Handler(BaseHTTPRequestHandler):
                 os.path.join(WEB_DIR, 'style.css'),
                 'text/css; charset=utf-8')
         if path == '/api/ping':
-            return self._send(200, {'ok': True, 'version': VERSION})
+            status = runtime_status()
+            return self._send(200, {
+                'ok': status['ready'], 'version': VERSION, **status})
         if path == '/api/progress':
             qs = parse_qs(parsed.query)
             try:
@@ -1295,11 +1432,20 @@ class Handler(BaseHTTPRequestHandler):
             '/api/detect_files': self.api_detect_files,
             '/api/bye': self.api_bye,
             '/api/ping': lambda: self._send(
-                200, {'ok': True, 'version': VERSION}),
+                200, {'ok': runtime_status()['ready'],
+                      'version': VERSION, **runtime_status()}),
         }
         handler = routes.get(path)
         if handler is None:
             return self._send(404, {'ok': False, 'error': 'not found'})
+        if path not in ('/api/ping', '/api/bye') and not CORE_READY.is_set():
+            return self._send(503, {
+                'ok': False, 'initializing': True,
+                'error': '加密引擎正在初始化，请稍候再操作'})
+        if path not in ('/api/ping', '/api/bye') and CORE_ERROR.get('message'):
+            return self._send(503, {
+                'ok': False, 'initializing': False,
+                'error': '加密引擎初始化失败，请查看启动日志'})
         try:
             return handler()
         except Exception as e:
@@ -1725,11 +1871,12 @@ def watchdog():
         threading.Thread(target=server.shutdown, daemon=True).start()
 
 
-def main():
+def _run_server():
     port = PORT
     try:
         server = ThreadingHTTPServer(('127.0.0.1', port), Handler)
     except OSError:
+        # 默认端口被占用时使用系统分配端口，避免误连到其他本地服务。
         server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
         port = server.server_address[1]
     server.daemon_threads = True
@@ -1744,25 +1891,28 @@ def main():
     print('  关闭浏览器后工具将自动退出。')
     print('========================================================')
     touch_ping()
-    try:
-        rec = recovery_items()
-        if rec:
-            print('检测到 %d 个上次异常退出未完成的加密记录，'
-                  '密码已保存在加密日志中，可在界面导出清单恢复。'
-                  % len(rec))
-    except Exception:
-        pass
     threading.Thread(target=watchdog, daemon=True).start()
-    try:
-        webbrowser.open(url)
-    except Exception:
-        pass
+    # 先启动轻量 HTTP 服务并立即呈现页面；加密核心导入和恢复扫描并行执行。
+    threading.Thread(target=_initialize_runtime, name='crypto-initializer',
+                     daemon=True).start()
+    threading.Thread(target=_open_local_ui, args=(url,),
+                     name='browser-launcher', daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print('\n正在退出...')
+        print('\\n正在退出...')
     finally:
         server.server_close()
+
+
+def main():
+    try:
+        _run_server()
+    except Exception as exc:
+        _startup_log('应用主启动流程异常', exc)
+        _notify_startup_error(
+            '程序未能正常启动。请将 ~/.batch-crypto/startup.log 提供给技术支持。')
+        raise
 
 
 if __name__ == '__main__':

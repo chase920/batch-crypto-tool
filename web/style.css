@@ -87,6 +87,15 @@ button,input{font-family:inherit}
 @keyframes pulse{50%{opacity:.42}}
 
 /* ---------------- 页面容器 ---------------- */
+.startup-notice{
+  max-width:1432px;margin:14px auto 0;padding:11px 16px;
+  border:1px solid rgba(176,141,87,.28);border-radius:12px;
+  background:rgba(247,241,230,.88);color:#72582F;font-size:14px;
+}
+.startup-notice.hidden{display:none}
+.startup-notice.error{
+  border-color:rgba(196,18,48,.25);background:#FBEAEE;color:#9E0E26;
+}
 .shell{max-width:1500px;margin:0 auto;padding:30px 34px 48px}
 
 /* 分段控件（Tab） */

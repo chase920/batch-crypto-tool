@@ -11,6 +11,12 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 import app  # noqa: E402
 from core import crypto_core as cc  # noqa: E402
 
+# Regression tests exercise business APIs directly; initialize the lazy core
+# explicitly just as the production background initializer does.
+app.crypto_core = cc
+app.CORE_ERROR['message'] = ''
+app.CORE_READY.set()
+
 TMP = tempfile.mkdtemp(prefix='benc-test-')
 
 
@@ -960,6 +966,114 @@ def test_tar_archive_duplicate_member_names_roundtrip():
         values = [restored.extractfile(member).read() for member in members]
     assert [m.name for m in members] == ['duplicate.txt', 'duplicate.txt']
     assert values == [b'first-version', b'second-version']
+
+
+def test_uos_browser_fallback_uses_xdg_open_when_default_handler_fails():
+    from unittest.mock import patch
+    # 明确模拟 Linux：Windows runner 不应走 UOS 的 xdg-open 分支。
+    with patch.object(app.sys, 'platform', 'linux'), \
+         patch.object(app.shutil, 'which',
+                      side_effect=lambda name: '/usr/bin/' + name
+                      if name == 'xdg-open' else None), \
+         patch.object(app.subprocess, 'run', return_value=type('Result', (), {'returncode': 0, 'stderr': b''})()) as run:
+        assert app._open_local_ui('http://127.0.0.1:8765/')
+        run.assert_called_once()
+        assert run.call_args.args[0] == [
+            '/usr/bin/xdg-open', 'http://127.0.0.1:8765/']
+
+
+def test_windows_browser_launch_uses_default_browser_api():
+    from unittest.mock import patch
+    with patch.object(app.sys, 'platform', 'win32'), \
+         patch.object(app.webbrowser, 'open', return_value=True) as browser:
+        assert app._open_local_ui('http://127.0.0.1:8765/')
+        browser.assert_called_once_with(
+            'http://127.0.0.1:8765/', new=1, autoraise=True)
+
+
+def test_uos_startup_diagnostic_log_is_private_and_writable():
+    path = os.path.join(TMP, 'startup-diagnostics', 'startup.log')
+    old_path = app.STARTUP_LOG_PATH
+    try:
+        app.STARTUP_LOG_PATH = path
+        app._startup_log('test startup diagnostic')
+        assert os.path.isfile(path)
+        assert 'test startup diagnostic' in open(path, encoding='utf-8').read()
+        if hasattr(os, 'getuid'):
+            assert os.stat(path).st_mode & 0o077 == 0
+    finally:
+        app.STARTUP_LOG_PATH = old_path
+
+
+def test_product_name_is_consistent_across_windows_uos_and_web():
+    with open(os.path.join(app.WEB_DIR, 'index.html'), encoding='utf-8') as f:
+        html = f.read()
+    root = os.path.dirname(app.__file__)
+    with open(os.path.join(root, '.github', 'workflows',
+                           'windows-build.yml'), encoding='utf-8') as f:
+        windows = f.read()
+    with open(os.path.join(root, '.github', 'workflows',
+                           'uos-build.yml'), encoding='utf-8') as f:
+        uos = f.read()
+    assert '<title>批量加解密工具</title>' in html
+    assert '<h1>批量加解密工具</h1>' in html
+    assert '--name "批量加解密工具"' in windows
+    assert 'Name=批量加解密工具' in uos
+    assert 'Description: 批量加解密工具' in uos
+
+
+def test_runtime_status_reports_initialization_and_failure_states():
+    was_ready = app.CORE_READY.is_set()
+    old_error = app.CORE_ERROR.get('message', '')
+    try:
+        app.CORE_READY.clear()
+        app.CORE_ERROR['message'] = ''
+        status = app.runtime_status()
+        assert status == {
+            'ready': False, 'initializing': True, 'error': ''}
+        app.CORE_READY.set()
+        app.CORE_ERROR['message'] = 'simulated import failure'
+        status = app.runtime_status()
+        assert not status['ready'] and not status['initializing']
+        assert status['error'] == 'simulated import failure'
+        app.CORE_ERROR['message'] = ''
+        assert app.runtime_status()['ready']
+    finally:
+        app.CORE_ERROR['message'] = old_error
+        if was_ready:
+            app.CORE_READY.set()
+        else:
+            app.CORE_READY.clear()
+
+
+def test_startup_page_is_served_before_runtime_initialization():
+    with open(os.path.join(app.WEB_DIR, 'index.html'), encoding='utf-8') as source:
+        html = source.read()
+    with open(os.path.join(app.WEB_DIR, 'app.js'), encoding='utf-8') as source:
+        js = source.read()
+    assert 'id="startupNotice"' in html
+    assert '正在初始化加密引擎' in js
+    assert "setTimeout(resolve, 500)" in js
+    assert "threading.Thread(target=_initialize_runtime" in open(
+        app.__file__, encoding='utf-8').read()
+
+
+def test_startup_logger_dependencies_are_available_before_core_import():
+    # A failure while importing core.crypto_core is logged before the later
+    # application imports run; time must therefore be imported at bootstrap.
+    import ast
+    with open(app.__file__, encoding='utf-8') as source:
+        tree = ast.parse(source.read())
+    time_import_lines = [
+        node.lineno for node in tree.body
+        if isinstance(node, ast.Import)
+        and any(alias.name == 'time' for alias in node.names)
+    ]
+    logger_line = next(
+        node.lineno for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == '_startup_log'
+    )
+    assert time_import_lines and min(time_import_lines) < logger_line
 
 
 if __name__ == '__main__':
