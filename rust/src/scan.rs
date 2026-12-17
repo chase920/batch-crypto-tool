@@ -132,7 +132,8 @@ mod tests {
         fs::write(&z, b"x,y\n1,2\n").unwrap();
         fs::write(&a, b"plain text").unwrap();
 
-        let report = scan_paths(&[dir.path(), &z], true);
+        let roots: [&Path; 2] = [dir.path(), z.as_path()];
+        let report = scan_paths(&roots, true);
         assert_eq!(report.entries.len(), 2);
         assert_eq!(report.entries[0].path, a);
         assert_eq!(report.entries[1].path, z);
