@@ -1,7 +1,11 @@
 //! Sequential batch execution with per-file error isolation.
 //! Failed items never prevent later items from running. Sources are retained.
+//! Cancellation is cooperative: an active file operation finishes before the
+//! executor observes the cancellation flag and skips remaining items.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use crate::file_dispatch;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,21 +24,47 @@ pub struct BatchSuccess { pub source: PathBuf, pub destination: PathBuf, pub byt
 pub struct BatchFailure { pub source: PathBuf, pub error: String }
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BatchReport {
+    /// Number of items submitted, including items skipped after cancellation.
     pub total: usize,
+    /// Number of items actually attempted.
     pub completed: usize,
     pub successes: Vec<BatchSuccess>,
     pub failures: Vec<BatchFailure>,
+    /// True when cancellation was observed before all submitted items ran.
+    pub cancelled: bool,
 }
 impl BatchReport {
     pub fn failed(&self) -> usize { self.failures.len() }
     pub fn succeeded(&self) -> usize { self.successes.len() }
+    pub fn pending(&self) -> usize { self.total.saturating_sub(self.completed) }
 }
 
-/// Run items in input order. The callback fires once after each item completes.
-pub fn run_batch<F>(action: BatchAction, items: &[BatchItem], password: &str, mut on_item: F) -> BatchReport
+/// Backwards-compatible non-cancellable batch execution.
+pub fn run_batch<F>(action: BatchAction, items: &[BatchItem], password: &str, on_item: F) -> BatchReport
+where F: FnMut(usize, usize, &BatchItem, bool) {
+    run_batch_with_cancel(action, items, password, &AtomicBool::new(false), on_item)
+}
+
+/// Run items in input order and check cancellation between file operations.
+///
+/// The caller may set `cancel` from another thread. An operation already in
+/// progress is not interrupted; it completes (or fails) safely, then no later
+/// item is started. The callback fires once after each attempted item.
+pub fn run_batch_with_cancel<F>(
+    action: BatchAction,
+    items: &[BatchItem],
+    password: &str,
+    cancel: &AtomicBool,
+    mut on_item: F,
+) -> BatchReport
 where F: FnMut(usize, usize, &BatchItem, bool) {
     let mut report = BatchReport { total: items.len(), ..BatchReport::default() };
     for (index, item) in items.iter().enumerate() {
+        if cancel.load(Ordering::Acquire) {
+            report.cancelled = true;
+            break;
+        }
+
         let result = match action {
             BatchAction::Encrypt => file_dispatch::encrypt_path(&item.source, password).and_then(|destination| {
                 let bytes = std::fs::metadata(&destination)?.len();
@@ -59,6 +89,11 @@ where F: FnMut(usize, usize, &BatchItem, bool) {
         report.completed += 1;
         on_item(index + 1, items.len(), item, succeeded);
     }
+    // Also report a cancellation requested by the callback on the last item
+    // only when there are still unattempted items.
+    if report.completed < report.total && cancel.load(Ordering::Acquire) {
+        report.cancelled = true;
+    }
     report
 }
 
@@ -66,6 +101,7 @@ where F: FnMut(usize, usize, &BatchItem, bool) {
 mod tests {
     use super::*;
     use std::fs;
+    use std::sync::atomic::AtomicBool;
 
     #[test]
     fn continues_after_bad_item_and_reports_progress() {
@@ -107,6 +143,46 @@ mod tests {
         assert_eq!((report.succeeded(), report.failed()), (1, 2));
         assert_eq!(fs::read(dir.path().join("restored.csv")).unwrap(), b"x,y\\r\\n1,2\\r\\n");
         assert!(!dir.path().join("wrong.csv").exists());
+    }
+
+    #[test]
+    fn cancellation_before_start_skips_every_item() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("never-encrypted.csv");
+        fs::write(&source, b"a,b\\n1,2\\n").unwrap();
+        let items = vec![BatchItem { source: source.clone(), destination: None }];
+        let cancel = AtomicBool::new(true);
+        let report = run_batch_with_cancel(BatchAction::Encrypt, &items, "pw", &cancel, |_, _, _, _| {
+            panic!("callback must not run for skipped items");
+        });
+        assert_eq!(report.total, 1);
+        assert_eq!(report.completed, 0);
+        assert_eq!(report.pending(), 1);
+        assert!(report.cancelled);
+        assert!(!dir.path().join("never-encrypted.csv.zip").exists());
+    }
+
+    #[test]
+    fn cancellation_from_progress_callback_stops_before_next_item() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = dir.path().join("first.csv");
+        let second = dir.path().join("second.csv");
+        fs::write(&first, b"a,b\\n1,2\\n").unwrap();
+        fs::write(&second, b"a,b\\n3,4\\n").unwrap();
+        let items = vec![
+            BatchItem { source: first.clone(), destination: None },
+            BatchItem { source: second.clone(), destination: None },
+        ];
+        let cancel = AtomicBool::new(false);
+        let report = run_batch_with_cancel(BatchAction::Encrypt, &items, "pw", &cancel, |_, _, _, _| {
+            cancel.store(true, Ordering::Release);
+        });
+        assert_eq!(report.completed, 1);
+        assert_eq!(report.succeeded(), 1);
+        assert_eq!(report.pending(), 1);
+        assert!(report.cancelled);
+        assert!(dir.path().join("first.csv.zip").exists());
+        assert!(!dir.path().join("second.csv.zip").exists());
     }
 
     #[test]
