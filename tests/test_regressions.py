@@ -999,6 +999,24 @@ def test_uos_startup_diagnostic_log_is_private_and_writable():
         app.STARTUP_LOG_PATH = old_path
 
 
+def test_startup_logger_dependencies_are_available_before_core_import():
+    # A failure while importing core.crypto_core is logged before the later
+    # application imports run; time must therefore be imported at bootstrap.
+    import ast
+    with open(app.__file__, encoding='utf-8') as source:
+        tree = ast.parse(source.read())
+    time_import_lines = [
+        node.lineno for node in tree.body
+        if isinstance(node, ast.Import)
+        and any(alias.name == 'time' for alias in node.names)
+    ]
+    logger_line = next(
+        node.lineno for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == '_startup_log'
+    )
+    assert time_import_lines and min(time_import_lines) < logger_line
+
+
 if __name__ == '__main__':
     tests = [v for k, v in sorted(globals().items())
              if k.startswith('test_')]
