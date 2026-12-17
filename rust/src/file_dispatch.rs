@@ -8,6 +8,7 @@ use anyhow::{bail, Context, Result};
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use zip::ZipArchive;
 
 use crate::{aes_zip, csv_tsv, legacy_container};
 
@@ -27,8 +28,19 @@ pub fn detect_container(path: impl AsRef<Path>) -> Result<ContainerKind> {
     if count >= BENC_MAGIC.len() && &prefix == BENC_MAGIC {
         return Ok(ContainerKind::Benc1f1e);
     }
-    if count >= 4 && &prefix[..2] == b"PK" && (&prefix[2..4] == [0x03, 0x04] || &prefix[2..4] == [0x05, 0x06] || &prefix[2..4] == [0x07, 0x08]) {
-        return Ok(ContainerKind::WinZipAes);
+    if count >= 4 && &prefix[..2] == b"PK" {
+        // A ZIP signature alone does not mean that the archive is encrypted.
+        // Only our one-entry encrypted ZIP container is accepted here.
+        let zip_file = File::open(path.as_ref()).context("无法重新打开 ZIP 文件")?;
+        if let Ok(mut archive) = ZipArchive::new(zip_file) {
+            if archive.len() == 1 {
+                if let Ok(entry) = archive.by_index_raw(0) {
+                    if entry.encrypted() {
+                        return Ok(ContainerKind::WinZipAes);
+                    }
+                }
+            }
+        }
     }
     bail!("无法识别的加密容器格式");
 }
@@ -101,6 +113,21 @@ mod tests {
         let unknown = dir.path().join("unknown.bin");
         fs::write(&unknown, b"plain bytes").unwrap();
         assert!(detect_container(&unknown).is_err());
+    }
+
+    #[test]
+    fn ordinary_unencrypted_zip_is_not_misidentified_as_encrypted() {
+        use std::io::Write;
+        use zip::write::SimpleFileOptions;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("ordinary.zip");
+        let file = File::create(&path).unwrap();
+        let mut writer = zip::ZipWriter::new(file);
+        writer.start_file("notes.txt", SimpleFileOptions::default()).unwrap();
+        writer.write_all(b"plain archive content").unwrap();
+        writer.finish().unwrap();
+
+        assert!(detect_container(&path).is_err());
     }
 
     #[test]
