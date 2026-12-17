@@ -152,13 +152,40 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 if getattr(sys, 'frozen', False) and hasattr(sys, '_MEIPASS'):
     BASE_DIR = sys._MEIPASS
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-try:
-    from core import crypto_core  # noqa: E402
-except Exception as exc:
-    _startup_log('加载加密核心失败', exc)
-    _notify_startup_error(
-        '加密核心加载失败。请将 ~/.batch-crypto/startup.log 提供给技术支持。')
-    raise
+
+# 加密核心延迟到 HTTP 页面可见后加载，避免重型依赖阻塞首屏。
+# API 在 CORE_READY 前拒绝执行，防止初始化期间误操作。
+crypto_core = None
+CORE_READY = threading.Event()
+CORE_ERROR = {'message': ''}
+
+
+def _initialize_runtime():
+    global crypto_core
+    try:
+        from core import crypto_core as _crypto_core
+        crypto_core = _crypto_core
+        rec = recovery_items()
+        if rec:
+            print('检测到 %d 个上次异常退出未完成的加密记录，'
+                  '密码已保存在加密日志中，可在界面导出清单恢复。'
+                  % len(rec))
+    except Exception as exc:
+        CORE_ERROR['message'] = str(exc)
+        _startup_log('加载加密核心或恢复记录失败', exc)
+        _notify_startup_error(
+            '加密引擎初始化失败。请查看 ~/.batch-crypto/startup.log。')
+    finally:
+        CORE_READY.set()
+
+
+def runtime_status():
+    if not CORE_READY.is_set():
+        return {'ready': False, 'initializing': True, 'error': ''}
+    error = CORE_ERROR.get('message', '')
+    return {'ready': not bool(error), 'initializing': False,
+            'error': error}
+
 
 PORT = int(os.environ.get('BENC_PORT', '8765'))
 WEB_DIR = os.path.join(BASE_DIR, 'web')
@@ -1336,7 +1363,9 @@ class Handler(BaseHTTPRequestHandler):
                 os.path.join(WEB_DIR, 'style.css'),
                 'text/css; charset=utf-8')
         if path == '/api/ping':
-            return self._send(200, {'ok': True, 'version': VERSION})
+            status = runtime_status()
+            return self._send(200, {
+                'ok': status['ready'], 'version': VERSION, **status})
         if path == '/api/progress':
             qs = parse_qs(parsed.query)
             try:
@@ -1395,11 +1424,20 @@ class Handler(BaseHTTPRequestHandler):
             '/api/detect_files': self.api_detect_files,
             '/api/bye': self.api_bye,
             '/api/ping': lambda: self._send(
-                200, {'ok': True, 'version': VERSION}),
+                200, {'ok': runtime_status()['ready'],
+                      'version': VERSION, **runtime_status()}),
         }
         handler = routes.get(path)
         if handler is None:
             return self._send(404, {'ok': False, 'error': 'not found'})
+        if path not in ('/api/ping', '/api/bye') and not CORE_READY.is_set():
+            return self._send(503, {
+                'ok': False, 'initializing': True,
+                'error': '加密引擎正在初始化，请稍候再操作'})
+        if path not in ('/api/ping', '/api/bye') and CORE_ERROR.get('message'):
+            return self._send(503, {
+                'ok': False, 'initializing': False,
+                'error': '加密引擎初始化失败，请查看启动日志'})
         try:
             return handler()
         except Exception as e:
@@ -1845,16 +1883,12 @@ def _run_server():
     print('  关闭浏览器后工具将自动退出。')
     print('========================================================')
     touch_ping()
-    try:
-        rec = recovery_items()
-        if rec:
-            print('检测到 %d 个上次异常退出未完成的加密记录，'
-                  '密码已保存在加密日志中，可在界面导出清单恢复。'
-                  % len(rec))
-    except Exception as exc:
-        _startup_log('读取异常退出恢复记录失败', exc)
     threading.Thread(target=watchdog, daemon=True).start()
-    _open_local_ui(url)
+    # 先启动轻量 HTTP 服务并立即呈现页面；加密核心导入和恢复扫描并行执行。
+    threading.Thread(target=_initialize_runtime, name='crypto-initializer',
+                     daemon=True).start()
+    threading.Thread(target=_open_local_ui, args=(url,),
+                     name='browser-launcher', daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
