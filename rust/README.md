@@ -26,7 +26,11 @@
 
 尚无完整 Tauri 桌面界面、批量任务队列、PDF/Office/普通 ZIP/7z/RAR 等格式适配、密码清单与加密日志或安装包。CSV/TSV 目前提供经过测试的 Rust 业务 API，尚未接入 GUI 和批量扫描/任务队列，不能视为完整桌面产品已支持。
 
-## 最新 CI 阻塞记录\n\n2026-12-17 的 Rust Windows/Ubuntu 与 UOS 专项工作流均创建了失败 Job，但 GitHub Jobs API 返回 `runner_id=0`、`runner_name` 为空且 `steps=[]`，没有执行任何构建步骤。这是 Runner 分配/启动层面的阻塞证据，不能据此判定 Rust 源码或 glibc 检查失败。恢复 Runner 后必须重新执行完整工作流。\n\n## 检查方式
+## 最新 CI 阻塞记录
+
+2026-12-17 的 Rust Windows/Ubuntu 与 UOS 专项工作流均创建了失败 Job，但 GitHub Jobs API 返回 `runner_id=0`、`runner_name` 为空且 `steps=[]`，没有执行任何构建步骤。这是 Runner 分配/启动层面的阻塞证据，不能据此判定 Rust 源码或 glibc 检查失败。恢复 Runner 后必须重新执行完整工作流。
+
+## 检查方式
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml
