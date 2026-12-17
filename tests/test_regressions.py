@@ -1005,6 +1005,23 @@ def test_uos_startup_diagnostic_log_is_private_and_writable():
         app.STARTUP_LOG_PATH = old_path
 
 
+def test_product_name_is_consistent_across_windows_uos_and_web():
+    with open(os.path.join(app.WEB_DIR, 'index.html'), encoding='utf-8') as f:
+        html = f.read()
+    root = os.path.dirname(app.__file__)
+    with open(os.path.join(root, '.github', 'workflows',
+                           'windows-build.yml'), encoding='utf-8') as f:
+        windows = f.read()
+    with open(os.path.join(root, '.github', 'workflows',
+                           'uos-build.yml'), encoding='utf-8') as f:
+        uos = f.read()
+    assert '<title>批量加解密工具</title>' in html
+    assert '<h1>批量加解密工具</h1>' in html
+    assert '--name "批量加解密工具"' in windows
+    assert 'Name=批量加解密工具' in uos
+    assert 'Description: 批量加解密工具' in uos
+
+
 def test_runtime_status_reports_initialization_and_failure_states():
     was_ready = app.CORE_READY.is_set()
     old_error = app.CORE_ERROR.get('message', '')
