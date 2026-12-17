@@ -7,6 +7,7 @@ Rust 工作分支：`rust-tauri-rewrite-v2`
 
 | Python 回归场景 | Python 核心入口/行为 | Rust 状态 |
 |---|---|---|
+| UOS 20 x86_64 兼容性基线 | `.github/workflows/rust-uos20-compat.yml` | 新增 manylinux2014/glibc 2.17 核心构建与符号版本检查工作流；待 CI 执行。仅验证 Rust 核心 ABI 基线，不代表 UOS 实机、Tauri/GTK/WebKitGTK 或 DEB 安装已通过 |
 | 批量任务执行器 | `batch::run_batch` | 已实现顺序加解密、单项失败隔离、逐项进度回调、成功/失败汇总；覆盖缺失文件、错误密码、缺少目标路径和空任务列表测试；等待 Windows/Linux CI 验证 |
 | 内容签名分发（BENC1F1E/WinZip AES） | `file_dispatch::encrypt_path`, `decrypt_path`, `detect_container` | 已实现扩展名加密路由、容器签名解密识别、未知格式拒绝；覆盖 CSV 与通用文件往返测试，等待 Windows/Linux CI 验证 |
 | CSV/TSV AES ZIP 原始字节往返 | `encrypt_zip`, `decrypt_zip`, `zip_inner_names` | 已实现 `csv_tsv` 业务 API：同目录 `.zip`、WinZip AES-256、原始字节无损往返、保留源文件、拒绝覆盖；单测覆盖 BOM/CRLF/控制字节、错误密码和目标冲突；Python pyzipper 双向 CI 通过 |
