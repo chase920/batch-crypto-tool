@@ -109,8 +109,8 @@ mod tests {
         let good1 = dir.path().join("one.csv");
         let bad = dir.path().join("missing.csv");
         let good2 = dir.path().join("two.tsv");
-        fs::write(&good1, b"a,b\\r\\n001,2\\r\\n").unwrap();
-        fs::write(&good2, b"a\\tb\\r\\n003\\t4\\r\\n").unwrap();
+        fs::write(&good1, b"a,b\r\n001,2\r\n").unwrap();
+        fs::write(&good2, b"a\\tb\r\n003\\t4\r\n").unwrap();
         let items = vec![
             BatchItem { source: good1.clone(), destination: None },
             BatchItem { source: bad, destination: None },
@@ -129,10 +129,10 @@ mod tests {
     fn decrypt_batch_requires_destination_and_isolates_wrong_password() {
         let dir = tempfile::tempdir().unwrap();
         let source = dir.path().join("source.csv");
-        fs::write(&source, b"x,y\\r\\n1,2\\r\\n").unwrap();
+        fs::write(&source, b"x,y\r\n1,2\r\n").unwrap();
         let encrypted = crate::csv_tsv::encrypt_csv_tsv(&source, "right").unwrap();
         let wrong_source = dir.path().join("wrong-source.csv");
-        fs::write(&wrong_source, b"secret,data\\r\\n9,8\\r\\n").unwrap();
+        fs::write(&wrong_source, b"secret,data\r\n9,8\r\n").unwrap();
         let encrypted_wrong = crate::csv_tsv::encrypt_csv_tsv(&wrong_source, "different-password").unwrap();
         let items = vec![
             BatchItem { source: encrypted.clone(), destination: None },
@@ -141,7 +141,7 @@ mod tests {
         ];
         let report = run_batch(BatchAction::Decrypt, &items, "right", |_, _, _, _| {});
         assert_eq!((report.succeeded(), report.failed()), (1, 2));
-        assert_eq!(fs::read(dir.path().join("restored.csv")).unwrap(), b"x,y\\r\\n1,2\\r\\n");
+        assert_eq!(fs::read(dir.path().join("restored.csv")).unwrap(), b"x,y\r\n1,2\r\n");
         assert!(!dir.path().join("wrong.csv").exists());
     }
 
@@ -149,7 +149,7 @@ mod tests {
     fn cancellation_before_start_skips_every_item() {
         let dir = tempfile::tempdir().unwrap();
         let source = dir.path().join("never-encrypted.csv");
-        fs::write(&source, b"a,b\\n1,2\\n").unwrap();
+        fs::write(&source, b"a,b\n1,2\n").unwrap();
         let items = vec![BatchItem { source: source.clone(), destination: None }];
         let cancel = AtomicBool::new(true);
         let report = run_batch_with_cancel(BatchAction::Encrypt, &items, "pw", &cancel, |_, _, _, _| {
@@ -167,8 +167,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let first = dir.path().join("first.csv");
         let second = dir.path().join("second.csv");
-        fs::write(&first, b"a,b\\n1,2\\n").unwrap();
-        fs::write(&second, b"a,b\\n3,4\\n").unwrap();
+        fs::write(&first, b"a,b\n1,2\n").unwrap();
+        fs::write(&second, b"a,b\n3,4\n").unwrap();
         let items = vec![
             BatchItem { source: first.clone(), destination: None },
             BatchItem { source: second.clone(), destination: None },
