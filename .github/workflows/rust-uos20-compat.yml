@@ -1,0 +1,77 @@
+name: Rust UOS 20 Compatibility Baseline
+
+on:
+  push:
+    branches: [rust-tauri-rewrite-v2]
+  pull_request:
+    branches: [rust-tauri-rewrite-v2]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-uos20-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  uos-glibc-baseline:
+    name: Rust core on manylinux2014 (glibc 2.17, x86_64)
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Download exact source revision
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eux
+          curl -fL -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/tarball/${GITHUB_SHA}" \
+            -o source.tar.gz
+          mkdir source
+          tar -xzf source.tar.gz --strip-components=1 -C source
+
+      - name: Test and build Rust core against glibc 2.17
+        run: |
+          set -eux
+          docker run --rm \
+            -v "${GITHUB_WORKSPACE}/source:/work" \
+            -w /work \
+            quay.io/pypa/manylinux2014_x86_64 \
+            /bin/bash -lc '
+              set -eux
+              test "$(getconf GNU_LIBC_VERSION)" = "glibc 2.17"
+              curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+              source "$HOME/.cargo/env"
+              PY=/opt/python/cp39-cp39/bin/python
+              "$PY" -m pip install --disable-pip-version-check "cryptography<45" pyzipper
+              "$PY" rust/scripts/cross_language_compat.py
+              cargo build --release --manifest-path rust/Cargo.toml
+              LIB=rust/target/release/libbatch_crypto_tool.so
+              test -s "$LIB"
+              # Fail if the produced Rust core references a glibc symbol newer than 2.17.
+              if objdump -T "$LIB" | grep -oE "GLIBC_[0-9]+\\.[0-9]+(\\.[0-9]+)?" | sort -Vu | grep -E "GLIBC_2\\.(1[8-9]|[2-9][0-9])|GLIBC_[3-9]"; then
+                echo "Rust core requires glibc newer than UOS 20 baseline (2.17)" >&2
+                exit 1
+              fi
+              objdump -T "$LIB" | grep -oE "GLIBC_[0-9]+\\.[0-9]+(\\.[0-9]+)?" | sort -Vu > rust-glibc-symbols.txt
+              cp "$LIB" /work/libbatch_crypto_tool-uos20-x86_64.so
+              cp rust-glibc-symbols.txt /work/rust-glibc-symbols.txt
+            '
+
+      - name: Verify UOS baseline outputs
+        run: |
+          set -eux
+          test -s libbatch_crypto_tool-uos20-x86_64.so
+          test -s rust-glibc-symbols.txt
+          echo "The Rust core was built against glibc 2.17. This is not a Tauri GUI or physical UOS installation test."
+
+      - name: Upload UOS compatibility evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-uos20-glibc217-x86_64
+          path: |
+            libbatch_crypto_tool-uos20-x86_64.so
+            rust-glibc-symbols.txt
+          if-no-files-found: error
+          retention-days: 30
