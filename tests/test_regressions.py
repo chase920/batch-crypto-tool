@@ -11,6 +11,12 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 import app  # noqa: E402
 from core import crypto_core as cc  # noqa: E402
 
+# Regression tests exercise business APIs directly; initialize the lazy core
+# explicitly just as the production background initializer does.
+app.crypto_core = cc
+app.CORE_ERROR['message'] = ''
+app.CORE_READY.set()
+
 TMP = tempfile.mkdtemp(prefix='benc-test-')
 
 
@@ -997,6 +1003,42 @@ def test_uos_startup_diagnostic_log_is_private_and_writable():
             assert os.stat(path).st_mode & 0o077 == 0
     finally:
         app.STARTUP_LOG_PATH = old_path
+
+
+def test_runtime_status_reports_initialization_and_failure_states():
+    was_ready = app.CORE_READY.is_set()
+    old_error = app.CORE_ERROR.get('message', '')
+    try:
+        app.CORE_READY.clear()
+        app.CORE_ERROR['message'] = ''
+        status = app.runtime_status()
+        assert status == {
+            'ready': False, 'initializing': True, 'error': ''}
+        app.CORE_READY.set()
+        app.CORE_ERROR['message'] = 'simulated import failure'
+        status = app.runtime_status()
+        assert not status['ready'] and not status['initializing']
+        assert status['error'] == 'simulated import failure'
+        app.CORE_ERROR['message'] = ''
+        assert app.runtime_status()['ready']
+    finally:
+        app.CORE_ERROR['message'] = old_error
+        if was_ready:
+            app.CORE_READY.set()
+        else:
+            app.CORE_READY.clear()
+
+
+def test_startup_page_is_served_before_runtime_initialization():
+    with open(os.path.join(app.WEB_DIR, 'index.html'), encoding='utf-8') as source:
+        html = source.read()
+    with open(os.path.join(app.WEB_DIR, 'app.js'), encoding='utf-8') as source:
+        js = source.read()
+    assert 'id="startupNotice"' in html
+    assert '正在初始化加密引擎' in js
+    assert "setTimeout(resolve, 500)" in js
+    assert "threading.Thread(target=_initialize_runtime" in open(
+        app.__file__, encoding='utf-8').read()
 
 
 def test_startup_logger_dependencies_are_available_before_core_import():
