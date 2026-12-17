@@ -7,6 +7,7 @@ pub mod aes_zip;
 pub mod batch;
 pub mod csv_tsv;
 pub mod file_dispatch;
+pub mod scan;
 
 use sha2::{Digest, Sha256};
 use std::io::{self, Read};
