@@ -20,6 +20,7 @@ import sys
 import shutil
 import subprocess
 import traceback
+import time  # Needed by startup diagnostics before application imports.
 
 STARTUP_LOG_PATH = os.path.join(
     os.path.expanduser('~'), '.batch-crypto', 'startup.log')
@@ -142,7 +143,6 @@ import secrets
 import string
 import tempfile
 import threading
-import time
 import webbrowser
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
