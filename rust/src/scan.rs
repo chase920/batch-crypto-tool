@@ -38,7 +38,7 @@ pub struct ScanReport {
 
 impl ScanReport {
     pub fn encrypted_count(&self) -> usize {
-        self.entries.iter().filter(|entry| matches!(entry.kind, ScanKind::Encrypted(_))).count()
+        self.entries.iter().filter(|entry| matches!(&entry.kind, ScanKind::Encrypted(_))).count()
     }
 
     pub fn unrecognized_count(&self) -> usize {
