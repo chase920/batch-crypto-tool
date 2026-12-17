@@ -8,7 +8,7 @@ Rust 工作分支：`rust-tauri-rewrite-v2`
 | Python 回归场景 | Python 核心入口/行为 | Rust 状态 |
 |---|---|---|
 | UOS 20 x86_64 兼容性基线 | `.github/workflows/rust-uos20-compat.yml` | 新增 manylinux2014/glibc 2.17 核心构建与符号版本检查工作流；待 CI 执行。仅验证 Rust 核心 ABI 基线，不代表 UOS 实机、Tauri/GTK/WebKitGTK 或 DEB 安装已通过 |
-| 批量任务执行器 | `batch::run_batch` | 已实现顺序加解密、单项失败隔离、逐项进度回调、成功/失败汇总；覆盖缺失文件、错误密码、缺少目标路径和空任务列表测试；等待 Windows/Linux CI 验证 |
+| 批量任务执行器 | `batch::run_batch` | 已实现顺序加解密、单项失败隔离、逐项进度回调、成功/失败汇总；新增 AtomicBool 协作式取消，取消在当前文件操作结束后生效，并报告已完成/待处理数量；覆盖预先取消、回调触发取消、错误密码、缺少目标路径、失败隔离和空任务列表测试；Windows/Linux CI 当前受 GitHub Job 未分配 Runner（runner_id=0、steps=[]）阻塞，待平台恢复后验证 |
 | 内容签名分发（BENC1F1E/WinZip AES） | `file_dispatch::encrypt_path`, `decrypt_path`, `detect_container` | 已实现扩展名加密路由、容器签名解密识别、未知格式拒绝；覆盖 CSV 与通用文件往返测试，等待 Windows/Linux CI 验证 |
 | CSV/TSV AES ZIP 原始字节往返 | `encrypt_zip`, `decrypt_zip`, `zip_inner_names` | 已实现 `csv_tsv` 业务 API：同目录 `.zip`、WinZip AES-256、原始字节无损往返、保留源文件、拒绝覆盖；单测覆盖 BOM/CRLF/控制字节、错误密码和目标冲突；Python pyzipper 双向 CI 通过 |
 | XLS 转 XLSX 原生密码 | `encrypt_legacy_xls_as_xlsx` | 未实现 |
@@ -44,7 +44,7 @@ Rust 工作分支：`rust-tauri-rewrite-v2`
 
 ## 下一阶段顺序
 
-1. 修复并稳定 GitHub Actions Rust 测试工作流。
+1. 恢复 GitHub Actions Runner 分配并完成 Windows/Linux 与 UOS glibc 2.17 验证。
 2. 增加内容探测（PDF/ZIP/OLE/OOXML/文本表格）和未知格式安全处理。
 3. 实现 AES-256-GCM 流式文件容器及密码派生，先建立格式版本、盐、nonce、认证标签和篡改检测测试。
 4. 在容器层验证完成后再做 ZIP/CSV/PDF/Office 的格式适配。
