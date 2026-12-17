@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-v2.8.2-windows
@@ -92,17 +92,3 @@ jobs:
           path: dist/批量加解密工具.exe
           if-no-files-found: error
           retention-days: 30
-
-      - name: Publish Windows EXE to GitHub Release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v2.8.2
-          target_commitish: main
-          name: 批量加解密工具 v2.8.2
-          body: |
-            批量加解密工具 2.8.2 双平台正式发行版。
-            开发者：审计部天津分部
-          files: dist/批量加解密工具.exe
-          fail_on_unmatched_files: true
-          make_latest: true
