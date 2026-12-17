@@ -38,7 +38,8 @@ Rust 工作分支：`rust-tauri-rewrite-v2`
 
 - 流式 SHA-256：`sha256_reader`。
 - 安全新文件写入：`safe_fs::write_new_atomically`，先同目录临时写入、同步，再以 no-clobber 方式提交。
-- 流式复制：`safe_fs::copy_new_atomically`。\n- BENC1F1E：新加密采用与 Python 一致的 PBKDF2-HMAC-SHA256 + AES-256-CTR + HMAC-SHA256 v2；兼容读取旧 AES-256-GCM v1 和流式 v2。
+- 流式复制：`safe_fs::copy_new_atomically`。
+- BENC1F1E：新加密采用与 Python 一致的 PBKDF2-HMAC-SHA256 + AES-256-CTR + HMAC-SHA256 v2；兼容读取旧 AES-256-GCM v1 和流式 v2。
 - 目标已存在时拒绝覆盖；写入失败不发布半成品。
 - 不主动删除源文件；源文件删除必须由上层在完整验证成功后显式决定。
 
