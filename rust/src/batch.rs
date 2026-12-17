@@ -110,7 +110,7 @@ mod tests {
         let bad = dir.path().join("missing.csv");
         let good2 = dir.path().join("two.tsv");
         fs::write(&good1, b"a,b\r\n001,2\r\n").unwrap();
-        fs::write(&good2, b"a\\tb\r\n003\\t4\r\n").unwrap();
+        fs::write(&good2, b"a\tb\r\n003\t4\r\n").unwrap();
         let items = vec![
             BatchItem { source: good1.clone(), destination: None },
             BatchItem { source: bad, destination: None },
