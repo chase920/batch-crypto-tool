@@ -1,4 +1,4 @@
-name: UOS Debian Build
+name: UOS 20/1032 amd64 Build
 
 on:
   push:
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-v2.8.2-uos
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   build-uos:
-    name: Build UOS 20/1070+ amd64 package
+    name: Build UOS 20/1032 amd64 package (glibc 2.17 baseline)
     runs-on: ubuntu-22.04
     steps:
       - name: Download source archive
@@ -161,19 +161,3 @@ jobs:
             batch-crypto-tool_2.8.2_UOS_amd64_portable.tar.gz
           if-no-files-found: error
           retention-days: 30
-
-      - name: Publish UOS packages to GitHub Release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v2.8.2
-          target_commitish: main
-          name: 批量加解密工具 v2.8.2
-          body: |
-            批量加解密工具 2.8.2 双平台正式发行版。
-            开发者：审计部天津分部
-          files: |
-            batch-crypto-tool_2.8.2_amd64.deb
-            batch-crypto-tool_2.8.2_UOS_amd64_portable.tar.gz
-          fail_on_unmatched_files: true
-          make_latest: true
