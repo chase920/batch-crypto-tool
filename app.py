@@ -165,16 +165,24 @@ def _initialize_runtime():
     try:
         from core import crypto_core as _crypto_core
         crypto_core = _crypto_core
+    except Exception as exc:
+        CORE_ERROR['message'] = str(exc)
+        _startup_log('加载加密核心失败', exc)
+        _notify_startup_error(
+            '加密引擎初始化失败。请查看 ~/.batch-crypto/startup.log。')
+        CORE_READY.set()
+        return
+
+    # 恢复记录扫描不是加密核心可用的前置条件；即使日志损坏，
+    # 也不能因此让整个工具无法使用。恢复异常单独记录。
+    try:
         rec = recovery_items()
         if rec:
             print('检测到 %d 个上次异常退出未完成的加密记录，'
                   '密码已保存在加密日志中，可在界面导出清单恢复。'
                   % len(rec))
     except Exception as exc:
-        CORE_ERROR['message'] = str(exc)
-        _startup_log('加载加密核心或恢复记录失败', exc)
-        _notify_startup_error(
-            '加密引擎初始化失败。请查看 ~/.batch-crypto/startup.log。')
+        _startup_log('读取异常退出恢复记录失败', exc)
     finally:
         CORE_READY.set()
 
