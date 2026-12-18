@@ -188,6 +188,31 @@
 **重要限制：** 上述为 Rust 核心层能力，不代表全部已接入 GUI。PDF、Office、普通 ZIP 原位加密、7z/RAR、完整密码日志、持久化任务队列、完整 Tauri 桌面壳及 UOS 实机验收的状态，必须以最新 `RUST_PORTING_MATRIX.md` 和 `rust/README.md` 为准。
 
 
+### 2026-12-18：Rust CI 诊断解耦与并行质量检查
+
+**目标**
+- 避免格式检查失败导致同一 job 后续编译、Clippy、单元测试和跨语言测试全部被跳过。
+- 让格式质量门禁继续保持强制，同时收集独立的代码正确性诊断。
+
+**变更**
+- 将 `.github/workflows/rust-rewrite-check.yml` 的 `cargo fmt --check` 从 Windows/Ubuntu 测试 job 中拆出，新增独立 Ubuntu `formatting` job。
+- Windows 2022 与 Ubuntu 22.04 的 Rust job 不再因格式不合规而提前终止，继续执行 `cargo check`、Clippy 和 Rust/跨语言测试。
+- 格式 job 仍然作为工作流必需成功条件；此调整不放宽格式标准，只消除诊断链路上的不必要短路。
+- 更新 `QUALITY_MANAGEMENT.md`，明确格式门禁独立执行的策略。
+
+**验证**
+- 变更已提交，GitHub Actions 已由 push 事件触发；必须以该提交对应的 format、Windows、Ubuntu、static-checks 和 UOS 运行结果为准。
+- 工作流 YAML/脚本的实际运行结果尚待本次 Actions 完成；不能提前宣称检查通过。
+
+**提交**
+- `b8dbc614` — ci: isolate Rust formatting gate from test execution
+- 质量规范文档提交：见本记录所在提交历史。
+
+**剩余风险**
+- Rust 源码原有 rustfmt 差异尚未修复；独立 job 仍会失败，合并门槛仍然不通过。
+- 当前执行环境没有 Rust 工具链，无法在本地执行 `cargo fmt`；需要从有 Rust stable/rustfmt 的 runner 获取格式化结果后审查。
+- 本轮不涉及 `main`、Python 保底分支或正式发布。
+
 ### 2026-12-18：质量门禁复核与格式修复执行环境阻塞
 
 **复核范围**
