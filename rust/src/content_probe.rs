@@ -107,7 +107,7 @@ mod tests {
     fn rejects_truncated_zip_signature_as_unknown() {
         let dir = tempfile::tempdir().unwrap();
         let truncated = dir.path().join("truncated.zip");
-        fs::write(&truncated, b"PK\\x03\\x04incomplete").unwrap();
+        fs::write(&truncated, b"PK\x03\x04incomplete").unwrap();
         assert_eq!(probe_content(&truncated).unwrap(), ContentKind::Unknown);
     }
 
