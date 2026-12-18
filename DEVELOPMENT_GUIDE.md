@@ -256,7 +256,8 @@ python rust/scripts/cross_language_compat.py
 ### Rust 语言与工程
 
 - [The Rust Programming Language（官方书）](https://doc.rust-lang.org/book/)：所有权、借用、错误处理、模块和测试。
-- [Rust API Guidelines](https://rust-lang.github.io/api-guidelines/)：公共 API 命名、错误、类型和兼容性设计。
+- [Rust Reference](https://doc.rust-lang.org/reference/)：语言语义的权威参考；遇到编译器行为、trait、生命周期或平台条件问题时查阅。
+- [Rust API Guidelines](https://rust-lang.github.io/api-guidelines/)：公共 API 命名、错误、类型和兼容性设计；公共函数还应记录错误条件和示例。
 - [Rust Clippy](https://doc.rust-lang.org/clippy/)：静态 lint；CI 建议将警告视为失败。
 - [Cargo Book](https://doc.rust-lang.org/cargo/)：依赖、workspace、构建和测试。
 - [Rust By Example](https://doc.rust-lang.org/rust-by-example/)：可运行的小型语言示例。
@@ -273,7 +274,7 @@ python rust/scripts/cross_language_compat.py
 - [RustCrypto AEADs](https://github.com/RustCrypto/AEADs)：成熟 AEAD 实现集合。
 - [aes-gcm crate 文档](https://docs.rs/aes-gcm/latest/aes_gcm/)：AES-GCM API 和 nonce 唯一性要求。
 - [OWASP Cryptographic Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html)：密钥、算法和存储安全原则。
-- [Rust tempfile 文档](https://docs.rs/tempfile/latest/tempfile/)：临时文件/目录 API；仍需结合原子提交语义设计。
+- [Rust tempfile 文档](https://docs.rs/tempfile/latest/tempfile/)：临时文件/目录 API；仍需结合原子提交语义设计。特别注意：`persist_noclobber` 文档指出其跨平台原子性并无绝对保证，失败/进程崩溃时可能残留额外硬链接；不得仅凭 API 名称推断所有平台具有相同原子语义，必须检查本项目实际实现并做平台测试。
 
 ### 自动化与质量
 
