@@ -20,6 +20,25 @@ pub enum ContainerKind {
     WinZipAes,
 }
 
+/// Validate the WinZip AES extra field for AES-256 (strength 3).
+/// ZIP extra fields are TLV records; malformed lengths are rejected.
+fn has_winzip_aes256_extra(mut extra: &[u8]) -> bool {
+    while extra.len() >= 4 {
+        let id = u16::from_le_bytes([extra[0], extra[1]]);
+        let size = u16::from_le_bytes([extra[2], extra[3]]) as usize;
+        extra = &extra[4..];
+        if size > extra.len() {
+            return false;
+        }
+        let data = &extra[..size];
+        if id == 0x9901 {
+            return size >= 7 && data[2..4] == *b"AE" && data[4] == 3;
+        }
+        extra = &extra[size..];
+    }
+    false
+}
+
 /// Identify supported encrypted containers from their on-disk signatures.
 pub fn detect_container(path: impl AsRef<Path>) -> Result<ContainerKind> {
     let mut file = File::open(path.as_ref()).context("无法打开待识别文件")?;
@@ -35,9 +54,11 @@ pub fn detect_container(path: impl AsRef<Path>) -> Result<ContainerKind> {
         if let Ok(mut archive) = ZipArchive::new(zip_file) {
             if archive.len() == 1 {
                 if let Ok(entry) = archive.by_index_raw(0) {
-                    // The general-purpose encrypted flag also covers legacy
-                    // ZipCrypto. Our decryptor only supports WinZip AES.
-                    if entry.encrypted() && entry.compression() == zip::CompressionMethod::AES {
+                    // The encrypted flag also covers legacy ZipCrypto. WinZip AES
+                    // is identified by the 0x9901 extra field (vendor "AE").
+                    if entry.encrypted()
+                        && entry.extra_data().as_deref().is_some_and(has_winzip_aes256_extra)
+                    {
                         return Ok(ContainerKind::WinZipAes);
                     }
                 }
@@ -149,8 +170,8 @@ mod tests {
         // changing the Deflate method. This models the ZIP structural marker
         // used by legacy ZipCrypto, not a WinZip AES method-99 entry.
         let mut bytes = fs::read(&path).unwrap();
-        let local = bytes.windows(4).position(|window| window == b"PK\\x03\\x04").unwrap();
-        let central = bytes.windows(4).position(|window| window == b"PK\\x01\\x02").unwrap();
+        let local = bytes.windows(4).position(|window| window == [0x50, 0x4b, 0x03, 0x04]).unwrap();
+        let central = bytes.windows(4).position(|window| window == [0x50, 0x4b, 0x01, 0x02]).unwrap();
         bytes[local + 6] |= 1;
         bytes[central + 8] |= 1;
         fs::write(&path, bytes).unwrap();
