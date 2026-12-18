@@ -18,7 +18,7 @@
 - Python ↔ Rust BENC1F1E 双向兼容测试：Python v1/v2 密文由 Rust 解密，Python 验证并解密 Rust v2 输出；Windows 2022 与 Ubuntu 22.04 CI 通过。
 - WinZip AES-256 单文件容器：Rust 可解密 Python pyzipper 生成的 AES ZIP，Python 也可解密 Rust 输出；Windows 2022 与 Ubuntu 22.04 CI 通过。
 - 内容签名分发层（`file_dispatch`）：根据源文件扩展名将 CSV/TSV 路由到 WinZip AES-256 原始字节容器，其他文件路由到 BENC1F1E；BENC 按魔数识别，ZIP 则解析中央目录并要求恰好一个条目，同时检查加密标志和 WinZip AES 方法号（AES/99）；普通 ZIP、ZipCrypto 不会被误判为本工具 AES 密文；未知格式拒绝处理。新增普通 ZIP 误判回归测试。包含 CSV、PDF 二进制容器往返和错误目标扩展名测试。
-- 扫描到批量预览（`batch::preview_encrypt`）：默认只把本工具已加密文件放入跳过列表，未知文件进入待确认列表；只有调用方显式确认后才进入待加密队列。此 API 只生成预览，不执行加密或修改文件。
+- 扫描到批量预览（`batch::preview_encrypt`）：默认只把本工具已加密文件放入跳过列表，未知文件进入待确认列表；只有调用方显式确认后才进入待加密队列。确认加入的 `BatchItem` 会保留扫描时的 `ContentKind` 提示，执行器不信任该提示作为安全依据。此 API 只生成预览，不执行加密或修改文件。
 - 只读目录扫描（`scan::scan_paths`）：支持多根路径、可选递归、路径去重和稳定排序；遍历时跳过已观测到的符号链接，目录/文件读取错误独立记录；基于路径的 std::fs 仍存在并发替换 TOCTOU 窗口，不能作为对抗恶意并发修改的沙箱；识别本工具 BENC 与单条目 WinZip AES 容器。对未识别容器的文件附加 `ScanEntry.content` 内容提示（PDF/OLE/OOXML/普通 ZIP/UTF-8 文本/Unknown），按魔数识别扩展名伪装的 PDF；探测失败记录为扫描问题。未识别容器仍不等于明文或可安全加密。
 - CSV/TSV 业务入口（`csv_tsv`）：按原始字节封装为同目录 `<文件名>.zip`，不转码、不转 XLSX、不改变 BOM、换行、公式文本或非法字节；解密到调用方指定的 CSV/TSV 路径。源文件保留，由上层在校验成功后决定是否删除；拒绝覆盖已有目标。
 
