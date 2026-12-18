@@ -85,8 +85,38 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
-      - name: Check Rust formatting
+      - name: Check committed Rust formatting
+        id: fmt_check
+        continue-on-error: true
         run: cargo fmt --manifest-path source/rust/Cargo.toml -- --check
+      - name: Generate rustfmt patch for review
+        if: always()
+        shell: bash
+        run: |
+          set -eux
+          cd source
+          git init -q
+          git add rust
+          git -c user.name="CI Formatter" -c user.email="ci@example.invalid" commit -qm "unformatted source snapshot"
+          cargo fmt --manifest-path rust/Cargo.toml
+          git diff --binary > ../rustfmt.patch
+          test -s ../rustfmt.patch || { echo "No rustfmt changes were generated"; exit 1; }
+      - name: Upload rustfmt patch
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rustfmt-review-patch
+          path: rustfmt.patch
+          if-no-files-found: error
+          retention-days: 7
+      - name: Enforce committed formatting gate
+        if: always()
+        shell: bash
+        run: |
+          if [[ "${{ steps.fmt_check.outcome }}" != "success" ]]; then
+            echo "Committed Rust files are not rustfmt-clean; review and apply the uploaded patch."
+            exit 1
+          fi
 
   static-checks:
     name: Frontend and Python syntax checks
