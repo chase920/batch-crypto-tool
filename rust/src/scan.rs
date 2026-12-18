@@ -157,7 +157,7 @@ mod tests {
         writer.write_all(b"ordinary archive").unwrap();
         writer.finish().unwrap();
 
-        let report = scan_paths(&[dir.path()], false);
+        let report = scan_paths(&[dir.path()], true);
         let encrypted_entry = report.entries.iter().find(|entry| entry.path == encrypted).unwrap();
         assert_eq!(encrypted_entry.kind, ScanKind::Encrypted(ContainerKind::WinZipAes));
         let ordinary_entry = report.entries.iter().find(|entry| entry.path == ordinary).unwrap();
