@@ -2,6 +2,13 @@
 
 本分支从 Python 主线快照独立建立；Python 最终保底快照保存在 `python-final-backup-2026-12-14`。本分支的提交不会自动进入 `main`。
 
+## 项目质量与开发文档
+
+- [质量管理规范](../QUALITY_MANAGEMENT.md)：所有开发者必须遵循的测试、审查、CI、跨平台验收和发布质量门槛。
+- [开发技术与工程实践手册](../DEVELOPMENT_GUIDE.md)：Rust 技术栈、模块/API、工程实践和问题经验。
+- [开发历史](../DEVELOPMENT_HISTORY.md)：每轮研发的提交、测试证据和遗留风险。
+- [Python → Rust 迁移矩阵](../RUST_PORTING_MATRIX.md)：功能迁移状态。
+
 ## 已实现并通过 CI 验证的底层能力
 
 - 流式 SHA-256。
