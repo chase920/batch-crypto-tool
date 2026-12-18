@@ -26,6 +26,44 @@
 
 ## 3. 重要迭代记录
 
+### 2026-12-18：跨平台测试恢复与保守内容探测首版
+
+**目标**
+- 在 Rust 格式门禁仍失败的情况下，独立收集真实的跨平台编译、单元测试和跨语言兼容结果。
+- 为后续 PDF、Office、ZIP 格式适配提供只读内容识别基础，避免仅按扩展名路由。
+
+**变更**
+- 新增 `rust/src/content_probe.rs`，提供 `content_probe::probe_content`：
+  - 识别 PDF 与 OLE Compound File 魔数；
+  - 对 ZIP 检查中央目录，并以 `[Content_Types].xml` 加 Word/Excel/PowerPoint 部件组合识别 OOXML；
+  - 区分普通 ZIP、UTF-8 文本候选和 Unknown；
+  - 只读取最多 8 KiB 文件前缀，ZIP 识别时再读取目录结构，不把整个文件载入内存。
+- 在 `rust/src/lib.rs` 注册公开模块。
+- 新增测试覆盖 PDF/OLE/文本/未知二进制、普通 ZIP 与 OOXML 区分、文件不存在错误。
+- 更新 `RUST_PORTING_MATRIX.md`，明确该能力是只读探测，不等同于加密支持或安全判定。
+
+**质量边界**
+- 内容探测不证明文件安全、无恶意或未加密；未知格式仍必须由上层确认。
+- ZIP/OOXML 仅通过结构标记做初步分类，尚未验证 Office 文档语义、宏、外部关系或损坏文件恢复。
+- UTF-8 文本候选不等同于 CSV/TSV 识别，也不做内容转换。
+
+**提交**
+- `0de63d36` — feat: add conservative file content probing
+- `1bce2786` — feat: expose conservative content probe module
+- `764013bb` — docs: record conservative content probing capability
+
+**验证**
+- 变更提交后 Actions 正在触发；本记录不提前标记新增探测测试通过。
+- Rust Rewrite Checks Run [50217756632](https://github.com/chase920/batch-crypto-tool/actions/runs/50217756632)，对应旧提交 `62633b1b`：Windows 2022 与 Ubuntu 22.04 的 `cargo check`、Rust 单元测试及 Python↔Rust 交叉测试均成功；Clippy 与前端/Python 静态检查成功；Rust formatting gate 失败。
+- Rust UOS 20 Compatibility Baseline Run [50217756673](https://github.com/chase920/batch-crypto-tool/actions/runs/50217756673) 成功，但只代表既有 glibc 2.17 ABI/构建基线，不是 UOS 20 实机验收。
+
+**剩余工作**
+- 在扫描预览/Tauri UI 接入内容探测，避免仅凭扩展名判断格式。
+- 增加伪装扩展名、截断 ZIP、损坏 OOXML、超大文件和多字节 UTF-8 边界测试。
+- 修复 8 个 Rust 模块的 rustfmt 差异；格式门禁仍阻断合并。
+- 当前新增内容探测尚未获得本次提交 SHA 对应的 CI 验证。
+
+
 ### 2026-12-18：将基础质量门禁接入 GitHub Actions
 
 **目标**
