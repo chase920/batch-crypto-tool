@@ -88,7 +88,7 @@ mod tests {
         let target = directory.path().join("partial.bin");
         let result = write_new_atomically(&target, |file| {
             file.write_all(b"partial")?;
-            Err(io::Error::new(io::ErrorKind::Other, "simulated disk failure"))
+            Err(io::Error::other("simulated disk failure"))
         });
         assert!(result.is_err());
         assert!(!target.exists());
