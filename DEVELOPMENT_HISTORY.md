@@ -26,6 +26,28 @@
 
 ## 3. 重要迭代记录
 
+### 2026-12-18：将基础质量门禁接入 GitHub Actions
+
+**目标**
+- 把质量规范中的可自动验证项转化为每次 Rust 重构分支提交都会执行的 CI 检查。
+- 避免仅以 `cargo test` 成功作为 Rust 质量完成的依据。
+
+**变更**
+- Rust Windows 2022 与 Ubuntu 22.04 job 增加 `cargo fmt -- --check`、`cargo check` 和 `cargo clippy --all-targets -- -D warnings`。
+- 保留原有 Python ↔ Rust 跨语言兼容测试（该脚本内部执行 Rust 全量测试）。
+- 新增静态检查 job：Node.js 检查 `web/app.js` 语法，Python compileall 检查应用、核心模块和测试源文件语法。
+- 明确当前前端为原生 JavaScript，没有 TypeScript/Vite/npm 构建配置；不虚构 TS/Vite 构建通过状态。
+
+**提交**
+- `c6b6a49b` — ci: enforce Rust formatting check and Clippy gates
+- `c065a64c` — ci: add frontend and Python syntax gates
+
+**验证**
+- 变更提交后 GitHub Actions 需针对最终提交重新运行；结果待核实。
+- 新门禁目前不包含 Python 完整回归测试、依赖漏洞扫描、Action pinning、覆盖率阈值或 UOS 实机测试，这些仍是后续建设项。
+
+
+
 ### 2026-12-18：建立项目质量管理规范
 
 **目标**
