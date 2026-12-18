@@ -9,7 +9,7 @@ Rust 工作分支：`rust-tauri-rewrite-v2`
 |---|---|---|
 | UOS 20 x86_64 兼容性基线 | `.github/workflows/rust-uos20-compat.yml` | 新增 manylinux2014/glibc 2.17 核心构建与符号版本检查工作流；待 CI 执行。仅验证 Rust 核心 ABI 基线，不代表 UOS 实机、Tauri/GTK/WebKitGTK 或 DEB 安装已通过 |
 | 批量任务执行器 | `batch::run_batch` | 已实现顺序加解密、单项失败隔离、逐项进度回调、成功/失败汇总；新增 AtomicBool 协作式取消，取消在当前文件操作结束后生效，并报告已完成/待处理数量；覆盖预先取消、回调触发取消、错误密码、缺少目标路径、失败隔离和空任务列表测试；Windows/Linux CI 当前受 GitHub Job 未分配 Runner（runner_id=0、steps=[]）阻塞，待平台恢复后验证 |
-| 内容签名分发（BENC1F1E/WinZip AES） | `file_dispatch::encrypt_path`, `decrypt_path`, `detect_container` | 已实现扩展名加密路由、BENC 魔数识别、ZIP 中央目录单条目加密标志识别；普通未加密 ZIP 不再被误判为 WinZip AES；新增普通 ZIP 误判回归测试，等待 Windows/Linux CI 验证 |
+| 内容签名分发（BENC1F1E/WinZip AES） | `file_dispatch::encrypt_path`, `decrypt_path`, `detect_container` | 已实现扩展名加密路由、BENC 魔数识别、ZIP 中央目录单条目 WinZip AES 方法号（AES/99）与加密标志联合识别；普通 ZIP 与仅带 ZipCrypto 加密标志的条目均不再误判为 WinZip AES；新增两项回归测试，等待 Windows/Linux CI 验证 |
 | CSV/TSV AES ZIP 原始字节往返 | `encrypt_zip`, `decrypt_zip`, `zip_inner_names` | 已实现 `csv_tsv` 业务 API：同目录 `.zip`、WinZip AES-256、原始字节无损往返、保留源文件、拒绝覆盖；单测覆盖 BOM/CRLF/控制字节、错误密码和目标冲突；Python pyzipper 双向 CI 通过 |
 | XLS 转 XLSX 原生密码 | `encrypt_legacy_xls_as_xlsx` | 未实现 |
 | 随机密码覆盖旧值 | `app.run_task` password generation | 未实现 |
@@ -18,7 +18,7 @@ Rust 工作分支：`rust-tauri-rewrite-v2`
 | 密码清单导入状态 | `detect_file`, key-list import | 未实现 |
 | 自查表标题匹配 | `app.parse_excel` | 未实现 |
 | 自查表完整路径识别 | `app.parse_excel` | 未实现 |
-| 文件夹批量随机密码/坏条目继续 | `app.scan_folder`, `app.run_task` | 新增 `scan::scan_paths` 确定性递归扫描 API：路径去重、稳定排序、目录递归可选、符号链接不跟随、扫描错误单独记录；输出明确区分本工具加密容器与“非本工具容器”，不擅自认定明文；尚未接入 GUI/批量任务队列 |
+| 文件夹批量随机密码/坏条目继续 | `app.scan_folder`, `app.run_task` | 新增 `scan::scan_paths` 确定性递归扫描 API；新增 `batch::preview_encrypt` 扫描到批量任务预览转换：默认已识别密文跳过、未知文件进入待确认列表，只有显式确认才加入待执行队列；不触碰文件系统，并保留扫描错误；尚未接入 GUI/持久化任务队列 |
 | 扫描识别已加密文件 | `detect_file`, `is_protected` | 已有只读扫描 API 识别 BENC1F1E 与本工具单条目 WinZip AES；普通 ZIP 不误判；未识别文件只标记为 NotOurContainer，不等同于确认明文 |
 | ZIP 原位 AES 加密 | `encrypt_zip_inplace`, `decrypt_zip_inplace` | 未实现 |
 | 7z/RAR AES ZIP 封装 | archive wrapping in `app.py` | 未实现 |
@@ -46,8 +46,8 @@ Rust 工作分支：`rust-tauri-rewrite-v2`
 ## 下一阶段顺序
 
 1. 恢复 GitHub Actions Runner 分配并完成 Windows/Linux 与 UOS glibc 2.17 验证。
-2. 将扫描结果接入批量任务预览，并实现重复加密拦截。
-2. 增加内容探测（PDF/ZIP/OLE/OOXML/文本表格）和未知格式安全处理。
-3. 实现 AES-256-GCM 流式文件容器及密码派生，先建立格式版本、盐、nonce、认证标签和篡改检测测试。
-4. 在容器层验证完成后再做 ZIP/CSV/PDF/Office 的格式适配。
-5. 建立 Python ↔ Rust 交叉解密测试向量。
+2. 将 `batch::preview_encrypt` 接入 Tauri 命令/UI，并实现用户可见的待确认交互与重复加密拦截。
+3. 增加内容探测（PDF/ZIP/OLE/OOXML/文本表格）和未知格式安全处理。
+4. 实现 AES-256-GCM 流式文件容器及密码派生，先建立格式版本、盐、nonce、认证标签和篡改检测测试。
+5. 在容器层验证完成后再做 ZIP/CSV/PDF/Office 的格式适配。
+6. 建立 Python ↔ Rust 交叉解密测试向量。
