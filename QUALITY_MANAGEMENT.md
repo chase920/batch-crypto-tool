@@ -146,7 +146,7 @@ ZIP/Office/PDF 等格式必须使用真实生成样本，并在适用时与成�
 
 - `cargo fmt --manifest-path rust/Cargo.toml -- --check`（GitHub Actions 独立格式 job 强制；格式失败不得阻断编译、Clippy 和测试 job 收集诊断信息）
 - `cargo check --manifest-path rust/Cargo.toml`（GitHub Actions 强制）
-- `cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings`（GitHub Actions 强制）
+- `cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings`（GitHub Actions 独立 Clippy job 强制；lint 失败不得阻断单元/跨语言测试收集结果）
 - Rust 全量自动化测试
 - Python ↔ Rust 交叉兼容测试
 - 受影响平台的构建与测试
