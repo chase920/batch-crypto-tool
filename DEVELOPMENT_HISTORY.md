@@ -194,6 +194,7 @@
 - 重新读取 `rust-tauri-rewrite-v2` 分支、最近提交和 Actions 运行记录。
 - 分支 HEAD 仍为 `9b123cdbd538fb6d454805be5a37d197021193a93d645025c51d8cd8b7e6d868`；`main` 未修改。
 - Rust Rewrite Checks Run [50216817938](https://github.com/chase920/batch-crypto-tool/actions/runs/50216817938) 对应源码提交 `ca4e92bd`：前端/Python 静态检查成功；Windows 2022 与 Ubuntu 22.04 的 Rust job 均在 `cargo fmt --check` 失败；`cargo check`、Clippy、Rust 单元及跨语言测试均被跳过。
+- Rust UOS 20 Compatibility Baseline Run [50216900095](https://github.com/chase920/batch-crypto-tool/actions/runs/50216900095) 对应源码提交 `9b123cdb`，运行成功；该结果仅代表既有 UOS ABI/构建基线通过，不代表完整 Tauri 应用或目标 UOS 20 实机验收通过。
 - 进一步查看 Windows job 日志，确认格式差异来自 Rustfmt 对代码布局的标准化，不是 Rust 编译器或业务测试错误。失败文件包括前述 8 个 Rust 模块。
 
 **执行环境限制**
