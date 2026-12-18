@@ -233,10 +233,12 @@ mod tests {
                 crate::scan::ScanEntry {
                     path: PathBuf::from("already.csv.zip"),
                     kind: crate::scan::ScanKind::Encrypted(crate::file_dispatch::ContainerKind::WinZipAes),
+                    content: None,
                 },
                 crate::scan::ScanEntry {
                     path: PathBuf::from("possibly-protected.pdf"),
                     kind: crate::scan::ScanKind::NotOurContainer,
+                    content: Some(crate::content_probe::ContentKind::Pdf),
                 },
             ],
             issues: vec![crate::scan::ScanIssue {
