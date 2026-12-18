@@ -39,6 +39,47 @@ impl BatchReport {
     pub fn pending(&self) -> usize { self.total.saturating_sub(self.completed) }
 }
 
+/// A dry-run selection derived from the scanner. Unrecognized files are
+/// never queued unless the caller explicitly confirms that they may be
+/// encrypted; they may belong to another encryption product or format.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BatchPreview {
+    pub items: Vec<BatchItem>,
+    pub already_encrypted: Vec<PathBuf>,
+    pub awaiting_confirmation: Vec<PathBuf>,
+    pub issues: Vec<crate::scan::ScanIssue>,
+}
+
+/// Build an encryption preview without touching the filesystem.
+pub fn preview_encrypt(
+    scan: &crate::scan::ScanReport,
+    confirm_unrecognized: bool,
+) -> BatchPreview {
+    let mut preview = BatchPreview {
+        issues: scan.issues.clone(),
+        ..BatchPreview::default()
+    };
+
+    for entry in &scan.entries {
+        match &entry.kind {
+            crate::scan::ScanKind::Encrypted(_) => {
+                preview.already_encrypted.push(entry.path.clone());
+            }
+            crate::scan::ScanKind::NotOurContainer if confirm_unrecognized => {
+                preview.items.push(BatchItem {
+                    source: entry.path.clone(),
+                    destination: None,
+                });
+            }
+            crate::scan::ScanKind::NotOurContainer => {
+                preview.awaiting_confirmation.push(entry.path.clone());
+            }
+        }
+    }
+
+    preview
+}
+
 /// Backwards-compatible non-cancellable batch execution.
 pub fn run_batch<F>(action: BatchAction, items: &[BatchItem], password: &str, on_item: F) -> BatchReport
 where F: FnMut(usize, usize, &BatchItem, bool) {
@@ -183,6 +224,39 @@ mod tests {
         assert!(report.cancelled);
         assert!(dir.path().join("first.csv.zip").exists());
         assert!(!dir.path().join("second.csv.zip").exists());
+    }
+
+    #[test]
+    fn preview_never_queues_unrecognized_files_without_confirmation() {
+        let scan = crate::scan::ScanReport {
+            entries: vec![
+                crate::scan::ScanEntry {
+                    path: PathBuf::from("already.csv.zip"),
+                    kind: crate::scan::ScanKind::Encrypted(crate::file_dispatch::ContainerKind::WinZipAes),
+                },
+                crate::scan::ScanEntry {
+                    path: PathBuf::from("possibly-protected.pdf"),
+                    kind: crate::scan::ScanKind::NotOurContainer,
+                },
+            ],
+            issues: vec![crate::scan::ScanIssue {
+                path: PathBuf::from("unreadable"),
+                error: "permission denied".to_string(),
+            }],
+            skipped_symlinks: 1,
+        };
+
+        let safe = preview_encrypt(&scan, false);
+        assert!(safe.items.is_empty());
+        assert_eq!(safe.already_encrypted, vec![PathBuf::from("already.csv.zip")]);
+        assert_eq!(safe.awaiting_confirmation, vec![PathBuf::from("possibly-protected.pdf")]);
+        assert_eq!(safe.issues.len(), 1);
+
+        let confirmed = preview_encrypt(&scan, true);
+        assert_eq!(confirmed.items.len(), 1);
+        assert_eq!(confirmed.items[0].source, PathBuf::from("possibly-protected.pdf"));
+        assert!(confirmed.awaiting_confirmation.is_empty());
+        assert_eq!(confirmed.already_encrypted, safe.already_encrypted);
     }
 
     #[test]
