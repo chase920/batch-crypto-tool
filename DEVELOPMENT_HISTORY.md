@@ -26,6 +26,33 @@
 
 ## 3. 重要迭代记录
 
+### 2026-12-18：建立项目质量管理规范
+
+**目标**
+- 将开源社区成熟的工程质量实践转化为本项目可执行的研发、测试、审查和发布门禁。
+- 固化质量优先、质量与开发量并重的迭代要求。
+
+**参考与设计**
+- 参考 LLVM Developer Policy、Google Engineering Practices、Rust Forge Review Policy、Apache Hop Code Review Guide、GitLab Code Review Guidelines、Clippy、SQA Baseline、OWASP Cryptographic Storage Cheat Sheet 和 GitHub Actions Security Hardening。
+- 按本项目加密文件数据安全、Python/Rust 兼容、Windows/UOS 双平台和 UOS 目标设备约束进行裁剪。
+- 明确 S0–S3 缺陷分级、测试分层、CI 证据规则、发布门槛和每轮质量检查清单。
+- 固化用户提出的迭代调节规则：Bug 率高于 5% 时，下一轮计划开发量增加 15%；增量用于测试、审查和修复，不得降低质量门槛。
+
+**变更**
+- 新增 `QUALITY_MANAGEMENT.md`。
+- 更新根目录 `README.md`、`DEVELOPMENT_GUIDE.md`、本文件和 `rust/README.md`，建立文档体系入口与职责边界。
+
+**提交**
+- `08bd0575` — docs: add project quality management standard（创建质量管理规范；后续入口更新提交另行记录）。
+
+**CI**
+- 本次为文档变更。最新已核查的 `5aa83087` 对应 Rust Rewrite Checks Run [50212651211](https://github.com/chase920/batch-crypto-tool/actions/runs/50212651211) 成功，UOS 20 Compatibility Baseline Run [50212651205](https://github.com/chase920/batch-crypto-tool/actions/runs/50212651205) 成功。
+- 上述 CI 对应的是创建质量规范前的提交 `5aa83087`，不能冒充本次文档提交的 CI 证据；本次提交后的 CI 状态需以新运行记录为准。
+
+**遗留**
+- 本规范定义流程门槛，不代表尚未实现的自动化门禁已全部配置；后续应逐项将可自动检查项落入 GitHub Actions。
+
+
 ### 2026-12-18：开发知识库与历史机制建立
 
 **目标**
