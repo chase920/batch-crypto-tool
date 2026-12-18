@@ -43,4 +43,4 @@ cargo test --manifest-path rust/Cargo.toml
 python rust/scripts/cross_language_compat.py
 ```
 
-云端 CI 在 Windows 2022 和 Ubuntu 22.04 上运行 Rust 单元测试及 Python ↔ Rust 交叉兼容测试。23 项 Python 回归场景的迁移状态见仓库根目录 `RUST_PORTING_MATRIX.md`；设计与发布门槛见 `RUST_REWRITE_PLAN.md`。
+云端 CI 在 Windows 2022 和 Ubuntu 22.04 上运行 Rust 单元测试及 Python ↔ Rust 交叉兼容测试。23 项 Python 回归场景的迁移状态见仓库根目录 `RUST_PORTING_MATRIX.md`；设计与发布门槛见 `RUST_REWRITE_PLAN.md`；技术规范与踩坑经验见 `DEVELOPMENT_GUIDE.md`；按日期追踪提交、测试和遗留事项见 `DEVELOPMENT_HISTORY.md`。
