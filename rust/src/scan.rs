@@ -187,7 +187,7 @@ mod tests {
     fn reports_missing_roots_without_panicking() {
         let dir = tempfile::tempdir().unwrap();
         let missing = dir.path().join("does-not-exist");
-        let report = scan_paths(&[missing.clone()], true);
+        let report = scan_paths(std::slice::from_ref(&missing), true);
         assert!(report.entries.is_empty());
         assert_eq!(report.issues.len(), 1);
         assert_eq!(report.issues[0].path, missing);
