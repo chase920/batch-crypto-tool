@@ -49,3 +49,29 @@ jobs:
         shell: bash
         run: |
           python source/rust/scripts/cross_language_compat.py
+
+  static-checks:
+    name: Frontend and Python syntax checks
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Download exact source revision
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eux
+          curl -fL -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/tarball/${GITHUB_SHA}" \
+            -o source.tar.gz
+          mkdir source
+          tar -xzf source.tar.gz --strip-components=1 -C source
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check frontend JavaScript syntax
+        run: node --check source/web/app.js
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check Python source syntax
+        run: python -m compileall -q source/app.py source/core source/tests
