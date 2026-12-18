@@ -188,6 +188,36 @@
 **重要限制：** 上述为 Rust 核心层能力，不代表全部已接入 GUI。PDF、Office、普通 ZIP 原位加密、7z/RAR、完整密码日志、持久化任务队列、完整 Tauri 桌面壳及 UOS 实机验收的状态，必须以最新 `RUST_PORTING_MATRIX.md` 和 `rust/README.md` 为准。
 
 
+### 2026-12-18：Clippy 首轮问题修复与 CI 诊断进一步解耦
+
+**发现**
+- 将 rustfmt 拆出后，Windows/Ubuntu 的 Rust job 不再被格式错误提前终止。
+- 本次 Ubuntu `cargo check` 成功，Clippy 随后暴露 3 项 lint：`needless_option_as_deref`、`io_other_error`、`cloned_ref_to_slice_refs`。
+- 前端 JavaScript 和 Python 静态检查成功。该次 job 在 Clippy 失败后仍未执行测试，说明测试与 lint 也需要独立诊断。
+
+**代码修复**
+- `file_dispatch.rs`：移除冗余 `Option::as_deref()`，直接对 ZIP extra data 执行 `is_some_and`；不改变 WinZip AES 识别条件。
+- `safe_fs.rs`：测试注入错误改用 `io::Error::other`，保持模拟 I/O 失败语义。
+- `scan.rs`：测试中用 `std::slice::from_ref` 替代克隆路径构造单元素切片。
+- 每项均为局部 lint 修复，不修改生产算法或文件处理行为。
+
+**CI 调整**
+- 新增独立 `clippy` job，继续将 `-D warnings` 作为强制门槛。
+- Rust Windows/Ubuntu job 保留 `cargo check` 与 Rust/跨语言测试，不再被 Clippy 失败提前阻断。
+- 格式、Clippy、平台测试和前端/Python 静态检查分别报告；任一门禁失败仍会使整体工作流失败。
+
+**提交**
+- `f8c0fc7f` — fix: simplify WinZip AES extra-field option check
+- `4a5223bb` — test: use io Error other constructor
+- `665bd704` — test: avoid cloning missing scan root
+- `d6cb70cb` — ci: isolate Clippy gate from Rust tests
+- 质量规范文档更新：本记录所在提交链中。
+
+**验证状态**
+- 上述 lint 修复已提交，但尚未获得修复后对应 SHA 的 Clippy 成功证据。
+- Rustfmt 差异仍未解决；Rust 测试结果也待新工作流运行完成。
+- 不得把修复提交或工作流触发视为验证通过。
+
 ### 2026-12-18：Rust CI 诊断解耦与并行质量检查
 
 **目标**
