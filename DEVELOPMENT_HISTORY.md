@@ -26,6 +26,44 @@
 
 ## 3. 重要迭代记录
 
+### 2026-12-18：将内容探测接入目录扫描，并强化损坏 ZIP 处理
+
+**目标**
+- 让内容识别从独立 API 进入真实的目录扫描结果，为批量预览和后续 UI 提供结构化类型信息。
+- 防止仅带 ZIP 魔数但结构损坏的文件被错误标记为普通 ZIP。
+
+**变更**
+- `ScanEntry` 新增 `content: Option<ContentKind>`：
+  - 已识别为本工具密文的文件，`content=None`；
+  - 未识别容器的文件附带 PDF/OLE/OOXML/ZipArchive/Utf8Text/Unknown 内容提示；
+  - 内容探测失败时保留文件扫描条目，并在 `ScanReport.issues` 追加错误，不因探测失败中断整个目录扫描。
+- 扫描器继续以本工具密文签名识别为优先；内容探测只是提示，不把 NotOurContainer 自动解释为明文或可安全加密。
+- 新增扫描回归测试：将 PDF 内容改名为 `.csv` 后仍按文件签名识别；普通 ZIP 在扫描结果中标记为 ZipArchive。
+- 内容探测器现在对 ZIP 魔数后无法解析为合法 ZIP 的截断/损坏文件返回 Unknown；新增真实二进制截断 ZIP fixture 测试。
+- 更新 Rust README 与迁移矩阵；修复上一轮矩阵表格中的错误行分隔。
+
+**提交**
+- `364b2cf2` — feat: include content classification in scan results
+- `f7bd266d` — test: cover content metadata in batch preview
+- `e67e0f3b` — docs: correct and update content probing migration status
+- `af83d174` — docs: document content-aware filesystem scanning
+- `9d3b9758` — fix: reject malformed ZIP signatures during probing
+- `d4611429` — test: correct truncated ZIP byte fixture
+- `7993f2c5` — test: correct truncated ZIP byte fixture
+- `a99de4e3` — docs: repair migration matrix row separator
+
+**验证**
+- 前一阶段提交 `a45e51a3` 对应 Run [50222236397](https://github.com/chase920/batch-crypto-tool/actions/runs/50222236397)：Windows 2022、Ubuntu 22.04 Rust 单元测试成功；Clippy、前端/Python 静态检查成功；Rustfmt 门禁仍失败。
+- 当前扫描集成及损坏 ZIP 修复后的 CI 正在执行；尚未将其标记为通过。
+- 最新已知 UOS ABI 基线 Run [50222236412](https://github.com/chase920/batch-crypto-tool/actions/runs/50222236412) 成功；该结果仍不代表 UOS 20 实机验收。
+
+**遗留事项**
+- Rustfmt 检查仍存在历史格式差异，必须修复，不能关闭门禁。
+- `ScanEntry.content` 尚未进入批量预览的数据结构和 Tauri UI；当前只完成扫描 API 集成。
+- 内容探测不验证 Office XML 语义、宏、外部关系或文件安全性；后续需增加损坏 OOXML、超大文件和 UTF-8 边界样本。
+- 新增代码必须等待当前 SHA 对应的 Windows/Ubuntu CI 全部完成后，才能确认测试通过。
+
+
 ### 2026-12-18：跨平台测试恢复与保守内容探测首版
 
 **目标**
