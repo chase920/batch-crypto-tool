@@ -56,7 +56,6 @@ jobs:
               fi
               objdump -T "$LIB" | grep -oE "GLIBC_[0-9]+\\.[0-9]+(\\.[0-9]+)?" | sort -Vu > rust-glibc-symbols.txt
               cp "$LIB" /work/libbatch_crypto_tool-uos20-x86_64.so
-              cp rust-glibc-symbols.txt /work/rust-glibc-symbols.txt
             '
 
       - name: Verify UOS baseline outputs
