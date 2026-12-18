@@ -8,7 +8,7 @@ Rust 工作分支：`rust-tauri-rewrite-v2`
 | Python 回归场景 | Python 核心入口/行为 | Rust 状态 |
 |---|---|---|
 | UOS 20 x86_64 兼容性基线 | `.github/workflows/rust-uos20-compat.yml` | 2026-12-18 CI 已通过 manylinux2014/glibc 2.17 核心构建、符号版本检查及证据制品上传（workflow run 50197404552）；仅验证 Rust 核心 ABI 基线，不代表 UOS 实机、Tauri/GTK/WebKitGTK 或 DEB 安装已通过 |
-| 批量任务执行器 | `batch::run_batch` | 已实现顺序加解密、单项失败隔离、逐项进度回调、成功/失败汇总；新增 AtomicBool 协作式取消，取消在当前文件操作结束后生效，并报告已完成/待处理数量；覆盖预先取消、回调触发取消、错误密码、缺少目标路径、失败隔离和空任务列表测试；2026-12-18 Windows 2022 与 Ubuntu 22.04 CI 通过：30 项 Rust 单元测试 + 2 项 Python↔Rust 交叉集成测试全部通过（workflow run 50197404412） |
+| 批量任务执行器 | `batch::run_batch` | 已实现顺序加解密、单项失败隔离、逐项进度回调、成功/失败汇总；新增 AtomicBool 协作式取消，取消在当前文件操作结束后生效，并报告已完成/待处理数量；覆盖预先取消、回调触发取消、错误密码、缺少目标路径、失败隔离和空任务列表测试；2026-12-18 Windows 2022 与 Ubuntu 22.04 CI 通过：Ubuntu 22.04 为 30 项 Rust 单元测试、Windows 2022 为 29 项（Unix 符号链接专项测试仅在 Unix 编译），两平台各 2 项 Python↔Rust 交叉集成测试全部通过（workflow run 50197404412） |
 | 内容签名分发（BENC1F1E/WinZip AES） | `file_dispatch::encrypt_path`, `decrypt_path`, `detect_container` | 已实现扩展名加密路由、BENC 魔数识别、ZIP 中央目录单条目 WinZip AES 方法号（AES/99）与加密标志联合识别；普通 ZIP 与仅带 ZipCrypto 加密标志的条目均不再误判为 WinZip AES；新增普通 ZIP、ZipCrypto 标志误判两项回归测试；2026-12-18 Windows/Ubuntu 完整测试通过（workflow run 50197404412） |
 | CSV/TSV AES ZIP 原始字节往返 | `encrypt_zip`, `decrypt_zip`, `zip_inner_names` | 已实现 `csv_tsv` 业务 API：同目录 `.zip`、WinZip AES-256、原始字节无损往返、保留源文件、拒绝覆盖；单测覆盖 BOM/CRLF/控制字节、错误密码和目标冲突；Python pyzipper 双向 CI 通过 |
 | XLS 转 XLSX 原生密码 | `encrypt_legacy_xls_as_xlsx` | 未实现 |
