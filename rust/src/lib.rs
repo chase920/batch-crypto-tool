@@ -6,6 +6,7 @@ pub mod legacy_container;
 pub mod aes_zip;
 pub mod batch;
 pub mod csv_tsv;
+pub mod content_probe;
 pub mod file_dispatch;
 pub mod scan;
 
