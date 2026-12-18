@@ -32,7 +32,7 @@ fn has_winzip_aes256_extra(mut extra: &[u8]) -> bool {
         }
         let data = &extra[..size];
         if id == 0x9901 {
-            return size >= 7 && data[2..4] == *b"AE" && data[4] == 3;
+            return size >= 7 && &data[2..4] == b"AE" && data[4] == 3;
         }
         extra = &extra[size..];
     }
