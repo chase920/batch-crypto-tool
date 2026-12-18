@@ -187,6 +187,20 @@
 
 **重要限制：** 上述为 Rust 核心层能力，不代表全部已接入 GUI。PDF、Office、普通 ZIP 原位加密、7z/RAR、完整密码日志、持久化任务队列、完整 Tauri 桌面壳及 UOS 实机验收的状态，必须以最新 `RUST_PORTING_MATRIX.md` 和 `rust/README.md` 为准。
 
+
+### 2026-12-18：质量门禁首次运行结果与格式债务发现
+
+**CI 证据**
+- Rust Rewrite Checks Run [50216793301](https://github.com/chase920/batch-crypto-tool/actions/runs/50216793301)，对应提交 `c065a64c`：静态检查 job 成功（Node.js `node --check web/app.js`、Python `compileall` 均通过）；Ubuntu Rust job 在 `cargo fmt --check` 失败，后续 `cargo check`、Clippy 和 Rust/跨语言测试因此被跳过；Windows job 当时仍在运行，不能计为通过。
+- 格式检查日志显示 `aes_zip.rs`、`batch.rs`、`csv_tsv.rs`、`file_dispatch.rs`、`legacy_container.rs`、`lib.rs`、`safe_fs.rs`、`scan.rs` 等文件存在 rustfmt 差异。
+- 随后提交 `6e0068f6` 的 Rust Rewrite Checks Run [50216813118](https://github.com/chase920/batch-crypto-tool/actions/runs/50216813118) 当时仍在运行；其 UOS 基线 Run [50216813195](https://github.com/chase920/batch-crypto-tool/actions/runs/50216813195) 因后续提交触发并发取消。不得将取消记录写为通过。
+
+**结论与后续**
+- 新门禁已成功发现原先 CI 未检查的格式一致性问题；这是既有格式债务，不是本次工作流语法错误。
+- 下一项修复任务是对 Rust crate 执行统一 `cargo fmt` 并提交纯格式化变更，然后重新运行 fmt、check、Clippy、全量测试及 Windows/Linux 双平台检查。
+- 在格式化修复及完整 CI 通过前，Rust 质量门禁状态为**未通过/待修复**，不得合并或发布。
+- 当前前端是原生 JavaScript，Node.js 语法检查成功；仓库无 TypeScript/Vite 配置，因此没有声称通过 TS/Vite 编译。
+
 ## 5. 每轮研发记录模板
 
 新记录追加在本文件最前面的“重要迭代记录”之后，保持时间倒序：
