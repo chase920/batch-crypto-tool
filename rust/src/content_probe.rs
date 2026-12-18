@@ -35,16 +35,17 @@ pub fn probe_content(path: impl AsRef<Path>) -> Result<ContentKind> {
         return Ok(ContentKind::OleCompound);
     }
     if bytes.starts_with(b"PK\x03\x04") || bytes.starts_with(b"PK\x05\x06") || bytes.starts_with(b"PK\x07\x08") {
-        if let Ok(zip_file) = File::open(path) {
-            if let Ok(mut archive) = ZipArchive::new(zip_file) {
-                let has_content_types = archive.by_name("[Content_Types].xml").is_ok();
-                let has_document_parts = ["word/document.xml", "xl/workbook.xml", "ppt/presentation.xml"]
-                    .iter()
-                    .any(|name| archive.by_name(name).is_ok());
-                if has_content_types && has_document_parts {
-                    return Ok(ContentKind::Ooxml);
-                }
-            }
+        let zip_file = File::open(path)?;
+        let mut archive = match ZipArchive::new(zip_file) {
+            Ok(archive) => archive,
+            Err(_) => return Ok(ContentKind::Unknown),
+        };
+        let has_content_types = archive.by_name("[Content_Types].xml").is_ok();
+        let has_document_parts = ["word/document.xml", "xl/workbook.xml", "ppt/presentation.xml"]
+            .iter()
+            .any(|name| archive.by_name(name).is_ok());
+        if has_content_types && has_document_parts {
+            return Ok(ContentKind::Ooxml);
         }
         return Ok(ContentKind::ZipArchive);
     }
@@ -100,6 +101,14 @@ mod tests {
         writer.write_all(b"<document/>").unwrap();
         writer.finish().unwrap();
         assert_eq!(probe_content(&office).unwrap(), ContentKind::Ooxml);
+    }
+
+    #[test]
+    fn rejects_truncated_zip_signature_as_unknown() {
+        let dir = tempfile::tempdir().unwrap();
+        let truncated = dir.path().join("truncated.zip");
+        fs::write(&truncated, b"PK\\x03\\x04incomplete").unwrap();
+        assert_eq!(probe_content(&truncated).unwrap(), ContentKind::Unknown);
     }
 
     #[test]
