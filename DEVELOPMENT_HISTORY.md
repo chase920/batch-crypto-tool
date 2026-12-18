@@ -1,0 +1,189 @@
+# 批量加解密工具开发历史
+
+> 本文件记录可从 Git 提交、CI 工作流或项目研发记录核实的重要迭代。  
+> 当前维护分支：`rust-tauri-rewrite-v2`  
+> 记录基准：2026-12-18  
+> 原则：提交 SHA 和 Actions 结果优先于口头进度；未能核实的事项标注“待验证”，不补造提交、不把计划写成成果。
+
+## 1. 如何阅读本历史
+
+- **开发技术与工程实践手册**：解释技术栈、函数、编码规范、踩坑经验。
+- **本开发历史**：回答每一阶段做了什么、为什么做、产生了什么结果。
+- **RUST_PORTING_MATRIX.md**：回答各功能目前是否实现、测试证据及未完成状态。
+- **RUST_REWRITE_PLAN.md**：回答目标架构、迁移顺序和发布门槛。
+- **rust/README.md**：回答 Rust 工作区当前实际能力及限制。
+
+时间均为 UTC；如需北京时间（UTC+8），在 UTC 时间上加 8 小时。
+
+## 2. 项目阶段概览
+
+| 阶段 | 时间 | 主要目标 | 当前结论 |
+|---|---|---|---|
+| Python 稳定基线 | 2026-12-14 前后 | 保留可交付的 Python 版本，冻结迁移对照基准 | 基线分支及提交记录在重构计划中 |
+| Rust 核心迁移 | 2026-12-14 至 12-17 | 加密容器、文件安全、CSV/TSV、ZIP 识别、扫描和批量任务 | 多项底层 API 已实现；功能状态以迁移矩阵为准 |
+| 跨平台质量加固 | 2026-12-17 至 12-18 | 修复编译/测试问题，验证 Windows、Ubuntu 和 UOS ABI 基线 | 2026-12-18 对应 CI 通过 |
+| 工程文档建设 | 2026-12-18 | 建立技术手册、迁移知识和开发历史 | 本文档与手册持续更新 |
+
+## 3. 重要迭代记录
+
+### 2026-12-18：开发知识库与历史机制建立
+
+**目标**
+- 将 Rust 和项目经验沉淀为长期文档。
+- 让新开发者能够从技术栈、函数索引、测试方式和历史问题快速上手。
+- 建立每轮研发同步更新文档的要求。
+
+**变更**
+- 新增 `DEVELOPMENT_GUIDE.md`：语言与技术栈、Rust 所有权/借用/错误处理、核心模块函数索引、文件与密码学安全、问题经验、测试和 CI 规范、外部参考资料。
+- 更新根目录 `README.md`，增加开发文档入口。
+- 新增本文件 `DEVELOPMENT_HISTORY.md`，记录迭代历史及证据规则。
+
+**提交**
+- `ad1188b5` — docs: add Rust and project engineering practices guide
+- `f760f12f` — docs: link engineering guide from README
+- `e68cd999` — docs: expand Rust references and atomic file caveats
+
+**验证**
+- Rust Rewrite Checks：Run [50205406008](https://github.com/chase920/batch-crypto-tool/actions/runs/50205406008)，Windows 2022 和 Ubuntu 22.04 两个 job 均成功。
+- UOS 20 Compatibility Baseline：Run [50205406073](https://github.com/chase920/batch-crypto-tool/actions/runs/50205406073)，manylinux2014/glibc 2.17 x86_64 构建、基线输出验证和证据制品上传均成功。
+- 注意：这只证明文档提交所对应源代码通过既有 CI/ABI 基线，不代表完整 Tauri 桌面应用或 UOS 实机验收通过。
+
+### 2026-12-18：扫描器安全边界和平台测试证据澄清
+
+**目标**
+- 避免将符号链接过滤夸大为完整的路径安全保证。
+- 让不同平台的测试数量差异有明确解释。
+- 保留可核实的 Windows/Linux 和 glibc 2.17 CI 证据。
+
+**变更**
+- 记录基于路径的扫描/打开之间仍存在 TOCTOU 竞态窗口。
+- 明确 Unix 符号链接专项测试按平台条件编译，Windows 与 Linux 测试数量可不同。
+- 记录 UOS ABI 基线的构建和符号版本检查证据。
+
+**相关提交**
+- `a67f9e75` — Clarify scanner symlink race-safety boundary
+- `fcac67c2` — Document scanner TOCTOU limitation in migration matrix
+- `b3fa9d92` — Document scanner path-race security limitation
+- `8f406d0c` — Record verified cross-platform and glibc 2.17 CI results
+- `fff12383` — Clarify Windows and Linux test counts by platform
+
+**验证**
+- Rust Rewrite Checks：Run [50197799742](https://github.com/chase920/batch-crypto-tool/actions/runs/50197799742) 成功。
+- UOS 20 Compatibility Baseline：Run [50197799744](https://github.com/chase920/batch-crypto-tool/actions/runs/50197799744) 成功。
+
+### 2026-12-18：批量预览、WinZip AES 识别和 CI 修复
+
+**目标**
+- 防止扫描后未经确认就把未知文件加入加密队列。
+- 避免普通 ZIP 或 ZipCrypto 被误判为本工具 WinZip AES 密文。
+- 修复 CI 暴露的编译、测试和制品路径问题。
+
+**变更**
+- 新增 `batch::preview_encrypt`：已识别本工具密文进入跳过列表；未知文件进入待确认列表；显式确认后才进入待执行队列。
+- ZIP 识别加强为解析中央目录，并联合检查条目数量、加密标志和 WinZip AES 方法号/额外字段。
+- 修复 BatchPreview trait bound 编译问题。
+- 修复 AES extra-field 比较边界问题。
+- 修复扫描器递归测试未启用递归参数的问题。
+- 修复 UOS ABI 证据制品复制路径问题。
+
+**相关提交**
+- `68491f2e` — Add safe scan-to-batch encryption preview
+- `66a63129` — Restrict ZIP detection to WinZip AES entries
+- `c42561e7` — Identify WinZip AES using validated AES-256 extra field
+- `a76340e2` — Fix batch preview trait bounds from CI compiler feedback
+- `d4e38d61` — Harden AES extra-field comparison
+- `b30bc65b` — Fix scanner regression test to enable directory recursion
+- `23fdcace` — Fix UOS compatibility artifact path collision
+- `4314d380` — Export UOS ABI evidence to workflow artifact directory
+
+**经验**
+- 测试名称、调用参数和断言必须一致；测试“递归”时必须显式启用递归。
+- ZIP 魔数不等于加密 ZIP；加密标志也不等于 WinZip AES。
+- CI 编译反馈应转化为最小回归测试，而不是只修改到编译通过。
+- 制品上传前必须验证源文件路径和目标目录真实存在。
+
+**验证**
+- 以上功能后续在 Run [50197799742](https://github.com/chase920/batch-crypto-tool/actions/runs/50197799742) 中通过 Windows/Linux Rust 检查。
+
+### 2026-12-17：目录扫描和 ZIP 内容识别基础
+
+**目标**
+- 为后续批量任务建立确定性扫描能力。
+- 避免仅凭 ZIP 文件头判断加密状态。
+
+**相关提交（按 Git 历史）**
+- `32804688` — Add safe deterministic filesystem scanner for batch workflows
+- `d2bf6326` — Expose safe filesystem scanner module
+- `b209f709` — Detect encrypted ZIP entries instead of ZIP signatures
+- `1c150915` — Document safe filesystem scanning and encrypted ZIP detection
+- `6bbc667b` — Avoid moving scan classification from borrowed entries
+- `cbc0b3fd` — Make mixed scan-root test types explicit
+
+**经验**
+- 扫描结果需稳定排序、路径去重并独立记录遍历错误。
+- 多根路径混合测试应显式构造不同路径类型。
+- 借用数据的分类应避免不必要的所有权移动。
+- 扫描只提供预览信息，不构成执行阶段的永久安全授权。
+
+## 4. 已确认的历史功能基线（非完整发布清单）
+
+截至 2026-12-18，Rust 工作区文档和迁移矩阵记录了以下底层能力：
+
+- 流式 SHA-256、同目录临时文件和拒绝覆盖的安全新文件写入、流式复制。
+- BENC1F1E v1/v2 解密兼容及与 Python 基线的交叉测试。
+- WinZip AES-256 单条目处理和 Python pyzipper 双向兼容测试。
+- CSV/TSV 原始字节 AES ZIP 往返 API，覆盖 BOM、CRLF、控制字节等边界。
+- 文件内容分发、普通 ZIP/ZipCrypto 与本工具 AES ZIP 的区分。
+- 只读目录扫描、扫描结果到批量预览、顺序批量任务和协作式取消。
+
+**重要限制：** 上述为 Rust 核心层能力，不代表全部已接入 GUI。PDF、Office、普通 ZIP 原位加密、7z/RAR、完整密码日志、持久化任务队列、完整 Tauri 桌面壳及 UOS 实机验收的状态，必须以最新 `RUST_PORTING_MATRIX.md` 和 `rust/README.md` 为准。
+
+## 5. 每轮研发记录模板
+
+新记录追加在本文件最前面的“重要迭代记录”之后，保持时间倒序：
+
+```markdown
+### YYYY-MM-DD：迭代标题
+
+**目标**
+- 本轮要解决的用户问题/技术债。
+
+**变更**
+- 模块、函数、前端、工作流和文档变更。
+
+**问题与根因**
+- 现象、复现条件、证据；未确认原因必须标记待验证。
+
+**解决方案**
+- 代码改动及设计取舍。
+
+**测试**
+- fmt / check / clippy / Rust tests：
+- Python ↔ Rust 交叉测试：
+- Windows Actions：
+- Ubuntu Actions：
+- UOS ABI 基线：
+- UOS/Windows 实机验收：
+
+**提交与关联**
+- Commit：
+- PR：
+- Actions：
+- 迁移矩阵/技术手册更新：
+
+**剩余风险**
+- 未实现、未覆盖平台、待验证问题。
+```
+
+## 6. 研发历史维护要求
+
+1. 每轮实质性研发完成后追加记录；仅有计划、未落地代码的事项不得记为完成。
+2. 一个迭代可包含多个提交，必须列出关键提交 SHA；不要只记录最终提交而丢失修复过程。
+3. 测试记录必须对应具体 commit SHA 和 Actions run；不能把旧提交的绿色结果套用到新代码。
+4. CI 被取消、排队、Runner 未启动或缺少步骤时，明确写明状态，不得写“测试通过”。
+5. 失败后修复的过程应保留：失败现象、根因、修复提交和最终验证链接。
+6. 版本发布另设发布记录，注明 tag、版本号、安装包、校验和、平台实测及回滚方式。
+7. 不覆盖历史记录；发现错误时追加更正说明并链接原记录。
+8. 每次新增格式支持，记录真实样本来源、外部工具互操作性、边界测试及不支持条件。
+9. 每次安全相关变更，记录威胁模型、保证范围和剩余风险。
+10. 文档与代码同 PR/同一研发任务更新；若因紧急修复暂时无法同步，必须在该轮结束前补齐。
