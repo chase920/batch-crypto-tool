@@ -57,7 +57,7 @@ pub fn detect_container(path: impl AsRef<Path>) -> Result<ContainerKind> {
                     // The encrypted flag also covers legacy ZipCrypto. WinZip AES
                     // is identified by the 0x9901 extra field (vendor "AE").
                     if entry.encrypted()
-                        && entry.extra_data().as_deref().is_some_and(has_winzip_aes256_extra)
+                        && entry.extra_data().is_some_and(has_winzip_aes256_extra)
                     {
                         return Ok(ContainerKind::WinZipAes);
                     }
