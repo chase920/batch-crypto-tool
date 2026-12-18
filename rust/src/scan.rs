@@ -1,7 +1,9 @@
 //! Deterministic, non-destructive filesystem discovery for batch workflows.
 //!
-//! The scanner never follows symbolic links and never labels arbitrary ZIP
-//! archives as encrypted. "NotOurContainer" means only that this application
+//! The scanner skips symbolic links observed during enumeration and never
+//! labels arbitrary ZIP archives as encrypted. Path-based std::fs operations
+//! are not race-proof: concurrent replacement can create TOCTOU windows, so
+//! this scanner is not a sandbox against a hostile process modifying the tree. "NotOurContainer" means only that this application
 //! did not recognize its own supported encryption container; it is not a
 //! claim that the file is plaintext or safe to encrypt.
 
