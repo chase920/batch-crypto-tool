@@ -11,6 +11,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::content_probe::{self, ContentKind};
 use crate::file_dispatch::{self, ContainerKind};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,6 +24,9 @@ pub enum ScanKind {
 pub struct ScanEntry {
     pub path: PathBuf,
     pub kind: ScanKind,
+    /// Best-effort content classification for unrecognized containers.
+    /// `None` means the file is already encrypted by a supported container.
+    pub content: Option<ContentKind>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -107,11 +111,23 @@ pub fn scan_paths<P: AsRef<Path>>(roots: &[P], recursive: bool) -> ScanReport {
             continue;
         }
 
-        let kind = match file_dispatch::detect_container(&path) {
-            Ok(container) => ScanKind::Encrypted(container),
-            Err(_) => ScanKind::NotOurContainer,
+        let (kind, content) = match file_dispatch::detect_container(&path) {
+            Ok(container) => (ScanKind::Encrypted(container), None),
+            Err(_) => {
+                let content = match content_probe::probe_content(&path) {
+                    Ok(content) => Some(content),
+                    Err(error) => {
+                        report.issues.push(ScanIssue {
+                            path: path.clone(),
+                            error: format!("内容探测失败: {error:#}"),
+                        });
+                        Some(ContentKind::Unknown)
+                    }
+                };
+                (ScanKind::NotOurContainer, content)
+            }
         };
-        report.entries.push(ScanEntry { path, kind });
+        report.entries.push(ScanEntry { path, kind, content });
     }
 
     report.entries.sort_by(|left, right| left.path.cmp(&right.path));
@@ -140,6 +156,8 @@ mod tests {
         assert_eq!(report.entries[0].path, a);
         assert_eq!(report.entries[1].path, z);
         assert_eq!(report.unrecognized_count(), 2);
+        assert_eq!(report.entries[0].content, Some(ContentKind::Utf8Text));
+        assert_eq!(report.entries[1].content, Some(ContentKind::Utf8Text));
         assert!(report.issues.is_empty());
     }
 
@@ -164,6 +182,7 @@ mod tests {
         assert_eq!(encrypted_entry.kind, ScanKind::Encrypted(ContainerKind::WinZipAes));
         let ordinary_entry = report.entries.iter().find(|entry| entry.path == ordinary).unwrap();
         assert_eq!(ordinary_entry.kind, ScanKind::NotOurContainer);
+        assert_eq!(ordinary_entry.content, Some(ContentKind::ZipArchive));
         assert_eq!(report.encrypted_count(), 1);
     }
 
@@ -181,6 +200,18 @@ mod tests {
         let report = scan_paths(&[dir.path()], true);
         assert!(report.entries.is_empty());
         assert_eq!(report.skipped_symlinks, 1);
+    }
+
+    #[test]
+    fn identifies_content_by_signature_even_when_extension_is_misleading() {
+        let dir = tempfile::tempdir().unwrap();
+        let renamed_pdf = dir.path().join("document.csv");
+        fs::write(&renamed_pdf, b"%PDF-1.7\\n").unwrap();
+
+        let report = scan_paths(&[&renamed_pdf], false);
+        assert_eq!(report.entries.len(), 1);
+        assert_eq!(report.entries[0].kind, ScanKind::NotOurContainer);
+        assert_eq!(report.entries[0].content, Some(ContentKind::Pdf));
     }
 
     #[test]
