@@ -188,6 +188,24 @@
 **重要限制：** 上述为 Rust 核心层能力，不代表全部已接入 GUI。PDF、Office、普通 ZIP 原位加密、7z/RAR、完整密码日志、持久化任务队列、完整 Tauri 桌面壳及 UOS 实机验收的状态，必须以最新 `RUST_PORTING_MATRIX.md` 和 `rust/README.md` 为准。
 
 
+### 2026-12-18：质量门禁复核与格式修复执行环境阻塞
+
+**复核范围**
+- 重新读取 `rust-tauri-rewrite-v2` 分支、最近提交和 Actions 运行记录。
+- 分支 HEAD 仍为 `9b123cdbd538fb6d454805be5a37d197021193a93d645025c51d8cd8b7e6d868`；`main` 未修改。
+- Rust Rewrite Checks Run [50216817938](https://github.com/chase920/batch-crypto-tool/actions/runs/50216817938) 对应源码提交 `ca4e92bd`：前端/Python 静态检查成功；Windows 2022 与 Ubuntu 22.04 的 Rust job 均在 `cargo fmt --check` 失败；`cargo check`、Clippy、Rust 单元及跨语言测试均被跳过。
+- 进一步查看 Windows job 日志，确认格式差异来自 Rustfmt 对代码布局的标准化，不是 Rust 编译器或业务测试错误。失败文件包括前述 8 个 Rust 模块。
+
+**执行环境限制**
+- 当前执行容器未安装 `rustfmt`、`cargo`；且无法解析访问 GitHub 主机，不能在本地安全地拉取仓库并运行格式化。
+- 不能仅凭 CI 日志中的局部差异手工重写整个 Rust crate，也不能关闭/弱化 `cargo fmt --check` 来制造绿色结果。
+- 本轮因此未提交格式化代码，避免不完整或未经真实 Rustfmt 验证的改动进入主开发分支。
+
+**当前状态与下一步**
+- 格式门禁仍为阻断状态；check、Clippy 和测试尚未执行，不得标记通过。
+- 下一步需在具备 Rust stable + rustfmt 的受控开发环境执行 `cargo fmt --manifest-path rust/Cargo.toml`，审阅纯格式化 diff 后提交，再由 Windows/Ubuntu CI 执行完整验证。
+- 现有分支保护查询显示该分支未启用保护规则或必需状态检查；质量门禁工作流当前是自动报告，不等于 GitHub 已强制阻止未通过的 PR 合并。启用保护规则需具备仓库管理权限并在确认规则后单独配置。
+
 ### 2026-12-18：质量门禁首次运行结果与格式债务发现
 
 **CI 证据**
