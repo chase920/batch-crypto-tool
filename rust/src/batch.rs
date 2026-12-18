@@ -16,6 +16,8 @@ pub struct BatchItem {
     pub source: PathBuf,
     /// Required for decryption. Encryption derives a sibling .zip/.enc name.
     pub destination: Option<PathBuf>,
+    /// Best-effort type hint copied from the scan preview; execution does not trust it.
+    pub content: Option<crate::content_probe::ContentKind>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,6 +71,7 @@ pub fn preview_encrypt(
                 preview.items.push(BatchItem {
                     source: entry.path.clone(),
                     destination: None,
+                    content: entry.content,
                 });
             }
             crate::scan::ScanKind::NotOurContainer => {
@@ -153,7 +156,7 @@ mod tests {
         fs::write(&good1, b"a,b\r\n001,2\r\n").unwrap();
         fs::write(&good2, b"a\tb\r\n003\t4\r\n").unwrap();
         let items = vec![
-            BatchItem { source: good1.clone(), destination: None },
+            BatchItem { source: good1.clone(), destination: None, content: None },
             BatchItem { source: bad, destination: None },
             BatchItem { source: good2.clone(), destination: None },
         ];
@@ -177,8 +180,8 @@ mod tests {
         let encrypted_wrong = crate::csv_tsv::encrypt_csv_tsv(&wrong_source, "different-password").unwrap();
         let items = vec![
             BatchItem { source: encrypted.clone(), destination: None },
-            BatchItem { source: encrypted_wrong, destination: Some(dir.path().join("wrong.csv")) },
-            BatchItem { source: encrypted, destination: Some(dir.path().join("restored.csv")) },
+            BatchItem { source: encrypted_wrong, destination: Some(dir.path().join("wrong.csv")), content: None },
+            BatchItem { source: encrypted, destination: Some(dir.path().join("restored.csv")), content: None },
         ];
         let report = run_batch(BatchAction::Decrypt, &items, "right", |_, _, _, _| {});
         assert_eq!((report.succeeded(), report.failed()), (1, 2));
