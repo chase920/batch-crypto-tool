@@ -42,7 +42,7 @@ impl BatchReport {
 /// A dry-run selection derived from the scanner. Unrecognized files are
 /// never queued unless the caller explicitly confirms that they may be
 /// encrypted; they may belong to another encryption product or format.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default)]
 pub struct BatchPreview {
     pub items: Vec<BatchItem>,
     pub already_encrypted: Vec<PathBuf>,
