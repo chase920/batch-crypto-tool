@@ -32,11 +32,19 @@ jobs:
           mkdir source
           tar -xzf source.tar.gz --strip-components=1 -C source
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Install Python crypto test dependency
         run: python -m pip install --disable-pip-version-check cryptography pyzipper
+      - name: Check Rust formatting
+        run: cargo fmt --manifest-path source/rust/Cargo.toml -- --check
+      - name: Check Rust compilation
+        run: cargo check --manifest-path source/rust/Cargo.toml
+      - name: Run Clippy with warnings denied
+        run: cargo clippy --manifest-path source/rust/Cargo.toml --all-targets -- -D warnings
       - name: Run Rust unit and cross-language tests
         shell: bash
         run: |
