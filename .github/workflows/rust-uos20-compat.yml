@@ -36,6 +36,7 @@ jobs:
           set -eux
           docker run --rm \
             -v "${GITHUB_WORKSPACE}/source:/work" \
+            -v "${GITHUB_WORKSPACE}:/out" \
             -w /work \
             quay.io/pypa/manylinux2014_x86_64 \
             /bin/bash -lc '
@@ -54,8 +55,8 @@ jobs:
                 echo "Rust core requires glibc newer than UOS 20 baseline (2.17)" >&2
                 exit 1
               fi
-              objdump -T "$LIB" | grep -oE "GLIBC_[0-9]+\\.[0-9]+(\\.[0-9]+)?" | sort -Vu > rust-glibc-symbols.txt
-              cp "$LIB" /work/libbatch_crypto_tool-uos20-x86_64.so
+              objdump -T "$LIB" | grep -oE "GLIBC_[0-9]+\\.[0-9]+(\\.[0-9]+)?" | sort -Vu > /out/rust-glibc-symbols.txt
+              cp "$LIB" /out/libbatch_crypto_tool-uos20-x86_64.so
             '
 
       - name: Verify UOS baseline outputs
