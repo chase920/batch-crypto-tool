@@ -27,9 +27,14 @@
 
 尚无完整 Tauri 桌面界面、持久化批量任务队列、PDF/Office/普通 ZIP/7z/RAR 等格式适配、密码清单与加密日志或安装包。CSV/TSV 目前提供经过测试的 Rust 业务 API，尚未接入 GUI 和批量扫描/任务队列，不能视为完整桌面产品已支持。
 
-## 最新 CI 阻塞记录
+## 最近一次 CI 验收（2026-12-18）
 
-2026-12-17 的 Rust Windows/Ubuntu 与 UOS 专项工作流均创建了失败 Job，但 GitHub Jobs API 返回 `runner_id=0`、`runner_name` 为空且 `steps=[]`，没有执行任何构建步骤。这是 Runner 分配/启动层面的阻塞证据，不能据此判定 Rust 源码或 glibc 检查失败。恢复 Runner 后必须重新执行完整工作流。
+- Windows 2022 + Ubuntu 22.04：Rust 单元测试 30/30、Python↔Rust 交叉集成测试 2/2，通过。Run: https://github.com/chase920/batch-crypto-tool/actions/runs/50197404412
+- manylinux2014 / glibc 2.17：核心库 Release 构建、glibc 符号上限检查、输出验证和制品上传全部通过。Run: https://github.com/chase920/batch-crypto-tool/actions/runs/50197404552
+- UOS 基线制品：`rust-uos20-glibc217-x86_64`（Actions artifact）。这不是 UOS 实机测试，也不验证 Tauri/GTK/WebKitGTK、DEB 安装或兆芯设备运行。
+- 本轮曾发现并修复 BatchPreview trait bound、ZIP AES 额外字段识别、扫描器测试未启用递归，以及 UOS 制品复制路径错误；上述最终代码/工作流均在通过的运行中验证。
+
+之前 `runner_id=0`、`steps=[]` 的 Runner 分配异常已不再复现；当前 Windows/Linux 与 glibc 2.17 CI 均已实际执行并通过。
 
 ## 检查方式
 
