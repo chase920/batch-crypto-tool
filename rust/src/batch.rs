@@ -157,8 +157,8 @@ mod tests {
         fs::write(&good2, b"a\tb\r\n003\t4\r\n").unwrap();
         let items = vec![
             BatchItem { source: good1.clone(), destination: None, content: None },
-            BatchItem { source: bad, destination: None },
-            BatchItem { source: good2.clone(), destination: None },
+            BatchItem { source: bad, destination: None, content: None },
+            BatchItem { source: good2.clone(), destination: None, content: None },
         ];
         let mut progress = Vec::new();
         let report = run_batch(BatchAction::Encrypt, &items, "batch-password", |n, total, _, ok| progress.push((n, total, ok)));
@@ -179,7 +179,7 @@ mod tests {
         fs::write(&wrong_source, b"secret,data\r\n9,8\r\n").unwrap();
         let encrypted_wrong = crate::csv_tsv::encrypt_csv_tsv(&wrong_source, "different-password").unwrap();
         let items = vec![
-            BatchItem { source: encrypted.clone(), destination: None },
+            BatchItem { source: encrypted.clone(), destination: None, content: None },
             BatchItem { source: encrypted_wrong, destination: Some(dir.path().join("wrong.csv")), content: None },
             BatchItem { source: encrypted, destination: Some(dir.path().join("restored.csv")), content: None },
         ];
@@ -194,7 +194,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let source = dir.path().join("never-encrypted.csv");
         fs::write(&source, b"a,b\n1,2\n").unwrap();
-        let items = vec![BatchItem { source: source.clone(), destination: None }];
+        let items = vec![BatchItem { source: source.clone(), destination: None, content: None }];
         let cancel = AtomicBool::new(true);
         let report = run_batch_with_cancel(BatchAction::Encrypt, &items, "pw", &cancel, |_, _, _, _| {
             panic!("callback must not run for skipped items");
@@ -214,8 +214,8 @@ mod tests {
         fs::write(&first, b"a,b\n1,2\n").unwrap();
         fs::write(&second, b"a,b\n3,4\n").unwrap();
         let items = vec![
-            BatchItem { source: first.clone(), destination: None },
-            BatchItem { source: second.clone(), destination: None },
+            BatchItem { source: first.clone(), destination: None, content: None },
+            BatchItem { source: second.clone(), destination: None, content: None },
         ];
         let cancel = AtomicBool::new(false);
         let report = run_batch_with_cancel(BatchAction::Encrypt, &items, "pw", &cancel, |_, _, _, _| {
@@ -260,6 +260,7 @@ mod tests {
         let confirmed = preview_encrypt(&scan, true);
         assert_eq!(confirmed.items.len(), 1);
         assert_eq!(confirmed.items[0].source, PathBuf::from("possibly-protected.pdf"));
+        assert_eq!(confirmed.items[0].content, Some(crate::content_probe::ContentKind::Pdf));
         assert!(confirmed.awaiting_confirmation.is_empty());
         assert_eq!(confirmed.already_encrypted, safe.already_encrypted);
     }
