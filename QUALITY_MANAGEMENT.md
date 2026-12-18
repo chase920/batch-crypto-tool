@@ -77,7 +77,7 @@ cargo test --manifest-path rust/Cargo.toml
 python rust/scripts/cross_language_compat.py
 ```
 
-如修改前端，必须执行项目实际配置的 TypeScript 类型检查、Vite 构建和 lint（以 package scripts 为准）；如修改打包/工作流，必须验证 YAML、脚本语法、产物路径和失败传播。不得因为本地缺少平台环境就跳过云端平台验证。
+当前 `web/` 为原生 JavaScript/CSS/HTML，仓库没有 `package.json`、TypeScript 或 Vite 构建配置，因此 CI 对 `web/app.js` 执行 Node.js 语法检查；未来引入 TypeScript/Vite 后，必须新增类型检查、生产构建和 lint 门禁；如修改打包/工作流，必须验证 YAML、脚本语法、产物路径和失败传播。不得因为本地缺少平台环境就跳过云端平台验证。
 
 ### 3.4 PR / 代码审查
 
@@ -144,9 +144,9 @@ ZIP/Office/PDF 等格式必须使用真实生成样本，并在适用时与成�
 
 必须全部通过：
 
-- `cargo fmt --check`
-- `cargo check`
-- `cargo clippy --all-targets -- -D warnings`
+- `cargo fmt --manifest-path rust/Cargo.toml -- --check`（GitHub Actions 强制）
+- `cargo check --manifest-path rust/Cargo.toml`（GitHub Actions 强制）
+- `cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings`（GitHub Actions 强制）
 - Rust 全量自动化测试
 - Python ↔ Rust 交叉兼容测试
 - 受影响平台的构建与测试
