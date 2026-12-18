@@ -45,6 +45,7 @@ BENC_JOURNAL=/tmp/journal.jsonl python tests/test_regressions.py
 Rust/Tauri 重构在独立分支 `rust-tauri-rewrite-v2` 进行，与 Python 保底版本隔离。新开发者请先阅读：
 
 - [开发技术与工程实践手册](DEVELOPMENT_GUIDE.md)：语言、模块/函数索引、Rust 所有权与错误处理、加密/文件安全、历史问题和优秀实践。
+- [开发历史](DEVELOPMENT_HISTORY.md)：按日期记录迭代目标、关键提交、问题修复、测试证据和遗留风险。
 - [Python → Rust 迁移矩阵](RUST_PORTING_MATRIX.md)：各业务功能的实现状态及测试证据。
 - [Rust 重构计划](RUST_REWRITE_PLAN.md)：迁移路线、兼容要求和发布门槛。
 - [Rust 工作区说明](rust/README.md)：当前已实现能力、CI 结果和本地检查命令。
