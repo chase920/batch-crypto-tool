@@ -35,7 +35,9 @@ pub fn detect_container(path: impl AsRef<Path>) -> Result<ContainerKind> {
         if let Ok(mut archive) = ZipArchive::new(zip_file) {
             if archive.len() == 1 {
                 if let Ok(entry) = archive.by_index_raw(0) {
-                    if entry.encrypted() {
+                    // The general-purpose encrypted flag also covers legacy
+                    // ZipCrypto. Our decryptor only supports WinZip AES.
+                    if entry.encrypted() && entry.compression() == zip::CompressionMethod::AES {
                         return Ok(ContainerKind::WinZipAes);
                     }
                 }
@@ -126,6 +128,32 @@ mod tests {
         writer.start_file("notes.txt", SimpleFileOptions::default()).unwrap();
         writer.write_all(b"plain archive content").unwrap();
         writer.finish().unwrap();
+
+        assert!(detect_container(&path).is_err());
+    }
+
+    #[test]
+    fn zipcrypto_flag_is_not_misidentified_as_winzip_aes() {
+        use std::io::Write;
+        use zip::write::SimpleFileOptions;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("legacy-encrypted-flag.zip");
+        let file = File::create(&path).unwrap();
+        let mut writer = zip::ZipWriter::new(file);
+        writer.start_file("legacy.txt", SimpleFileOptions::default()).unwrap();
+        writer.write_all(b"fixture payload").unwrap();
+        writer.finish().unwrap();
+
+        // Mark the local and central directory headers as encrypted without
+        // changing the Deflate method. This models the ZIP structural marker
+        // used by legacy ZipCrypto, not a WinZip AES method-99 entry.
+        let mut bytes = fs::read(&path).unwrap();
+        let local = bytes.windows(4).position(|window| window == b"PK\\x03\\x04").unwrap();
+        let central = bytes.windows(4).position(|window| window == b"PK\\x01\\x02").unwrap();
+        bytes[local + 6] |= 1;
+        bytes[central + 8] |= 1;
+        fs::write(&path, bytes).unwrap();
 
         assert!(detect_container(&path).is_err());
     }
