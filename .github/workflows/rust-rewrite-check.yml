@@ -39,8 +39,6 @@ jobs:
           python-version: "3.12"
       - name: Install Python crypto test dependency
         run: python -m pip install --disable-pip-version-check cryptography pyzipper
-      - name: Check Rust formatting
-        run: cargo fmt --manifest-path source/rust/Cargo.toml -- --check
       - name: Check Rust compilation
         run: cargo check --manifest-path source/rust/Cargo.toml
       - name: Run Clippy with warnings denied
@@ -49,6 +47,27 @@ jobs:
         shell: bash
         run: |
           python source/rust/scripts/cross_language_compat.py
+
+  formatting:
+    name: Rust formatting gate
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Download exact source revision
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eux
+          curl -fL -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/tarball/${GITHUB_SHA}" \
+            -o source.tar.gz
+          mkdir source
+          tar -xzf source.tar.gz --strip-components=1 -C source
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: Check Rust formatting
+        run: cargo fmt --manifest-path source/rust/Cargo.toml -- --check
 
   static-checks:
     name: Frontend and Python syntax checks
