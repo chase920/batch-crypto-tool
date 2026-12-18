@@ -26,6 +26,35 @@
 
 ## 3. 重要迭代记录
 
+### 2026-12-18：内容类型进入批量任务预览；CI 生成可审查的 rustfmt 补丁
+
+**新增业务能力**
+- `BatchItem` 新增可选 `content: Option<ContentKind>`，由 `preview_encrypt` 从 `ScanEntry.content` 复制。
+- 批量预览确认后，调用方可直接读取文件类型提示，供将来的前端展示和格式策略使用；执行器不把该字段当作安全判定或信任输入。
+- 增加测试断言，确保用户确认的 PDF 候选在批量任务项中仍保留 `ContentKind::Pdf`。
+
+**质量工程改进**
+- Rust formatting job 先检查提交中的原始代码；若失败，CI 在独立副本上运行 `cargo fmt`，生成二进制补丁并上传 `rustfmt-review-patch` artifact。
+- 格式检查仍以提交中的源文件结果作为强制门禁，补丁上传成功不会把失败改成通过。
+- Run [50224501003](https://github.com/chase920/batch-crypto-tool/actions/runs/50224501003) 已成功生成并上传 artifact ID `17195255716`，文件为 `rustfmt-review-patch.zip`，大小约 8.8 KB；补丁涉及多个既有模块的格式统一，可供审查和应用。
+
+**提交**
+- `075c29de` — ci: publish rustfmt patch for review without bypassing gate
+- `6344839c` — feat: preserve content hints in batch preview items
+- `dfd17995` — test: assert batch preview retains content classification
+- `3c6e0767` — docs: record content hints in batch task previews
+- `b71442aa` — docs: describe content-aware batch preview metadata
+
+**验证**
+- Rust Rewrite Checks Run [50224573279](https://github.com/chase920/batch-crypto-tool/actions/runs/50224573279)，对应代码提交 `dfd17995`：Ubuntu 22.04 Rust 编译、单元测试和跨语言测试成功；Clippy 成功；前端/Python 静态检查成功；Windows job 当时仍在运行；Rustfmt 门禁仍失败。
+- Rustfmt 补丁生成、上传步骤成功，但还未应用到仓库，也未重新验证格式门禁。
+- 最新文档提交会触发新一轮 Actions；需要以最终 HEAD 对应的 run 作为验收证据。
+
+**剩余事项**
+- 应用并审查 rustfmt 补丁，随后在 Windows/Ubuntu 和 UOS ABI 基线重新验证。
+- 扫描/预览目前仍是 Rust API，未接入 Tauri 桌面 UI。
+- PDF/OLE/OOXML 类型识别只是内容提示，不代表相应格式的加密、解密、宏保留或安全检查已经实现。
+
 ### 2026-12-18：将内容探测接入目录扫描，并强化损坏 ZIP 处理
 
 **目标**
