@@ -478,6 +478,7 @@ pub fn run() {
                     return;
                 }
                 api.prevent_close();
+                let _ = window.emit("shutdown-requested", true);
                 request_cancel_all(&state);
                 let cancellations = state.cancellations.clone();
                 let close_window = window.clone();
