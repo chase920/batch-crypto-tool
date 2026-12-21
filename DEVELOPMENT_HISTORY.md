@@ -509,3 +509,17 @@
 - rustfmt 质量门禁此前失败，当前核心 Rust 文件的格式债务仍待 CI patch 修复。
 - 任务恢复采用整批重跑，不保存密码、不保存单文件断点；如果此前部分文件已成功输出，恢复时会因目标已存在而报告冲突，需要用户处理后再次执行。
 - 本轮未合并 PR、未修改 main/Python 保底分支、未创建 tag、未发布安装包。
+
+
+### 2026-12-21：P0 桌面任务恢复与 CI 静态质量补强（追加记录）
+
+- 修复 UI 路径列表换行拼接，避免多文件选择被当成一个路径；修复 UI 初始化尾部脚本语法并增加任务完成后队列刷新。
+- 提交后清空前端密码输入框；桌面任务线程使用 `zeroize::Zeroizing<String>` 管理密码缓冲区，任务日志不保存密码。
+- 任务 ID 使用纳秒时间戳、进程 ID 和进程内计数器，降低跨进程日志文件名碰撞风险。
+- JSONL 日志追加前检查最后一个字节；若进程崩溃留下未换行的尾记录，追加前补齐换行，避免新记录与残缺记录拼接。
+- 扫描和预览命令改为在 Tauri blocking pool 中执行，避免目录扫描占用 UI/async worker；批量任务句柄显式保留为 detached task。
+- 默认解密输出路径补充无文件名/无扩展名路径边界处理。
+- CI 增加桌面 crate Clippy（warnings denied）；Linux clippy runner 安装 Tauri 2 WebKitGTK/GTK 系统依赖。
+- 使用本地 Node.js 22 对镜像的桌面 `app.js` 执行 `node --check`，语法检查通过；该检查不是 Tauri WebView 交互测试。
+- 最新提交 `926e1cb0` 的 Actions push 与 pull_request 查询仍均无 run 记录；PR #4 重新打开后仍未触发工作流。没有 Rust/rustfmt 工具链，不能本地 cargo check/test/fmt/clippy。
+- 仍需在 GitHub Actions 获得 Windows 2022 / Ubuntu 22.04 绿色构建，应用 rustfmt patch 并复测；UOS GTK/WebKitGTK/兆芯实机与 PDF 阅读器互操作继续列为阻断验收项。
