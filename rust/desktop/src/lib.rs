@@ -414,7 +414,19 @@ fn resume_pending_job(
         confirm_unrecognized: first.get("confirmUnrecognized").and_then(|value| value.as_bool()).unwrap_or(false),
         password,
     };
-    let new_job = start_batch(app.clone(), state, request)?;
+    let cancellation_map = state.cancellations.clone();
+    {
+        let mut jobs = cancellation_map.lock().map_err(|_| "任务状态锁不可用".to_string())?;
+        if jobs.contains_key(&job_id) {
+            return Err("该任务正在恢复，不能重复执行".into());
+        }
+        jobs.insert(job_id.clone(), Arc::new(AtomicBool::new(false)));
+    }
+    let new_job_result = start_batch(app.clone(), state, request);
+    if let Ok(mut jobs) = cancellation_map.lock() {
+        jobs.remove(&job_id);
+    }
+    let new_job = new_job_result?;
     append_journal(&app, &job_id, &serde_json::json!({
         "event": "resumed",
         "newJobId": new_job
