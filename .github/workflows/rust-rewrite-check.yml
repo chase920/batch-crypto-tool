@@ -149,7 +149,13 @@ jobs:
         with:
           node-version: "22"
       - name: Check frontend JavaScript syntax
-        run: node --check source/web/app.js
+        run: |
+          node --check source/web/app.js
+          node --check source/rust/desktop/ui/app.js
+      - name: Validate Tauri configuration JSON
+        run: |
+          python -m json.tool source/rust/desktop/tauri.conf.json > /dev/null
+          python -m json.tool source/rust/desktop/capabilities/default.json > /dev/null
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
