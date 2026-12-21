@@ -110,6 +110,7 @@ jobs:
           git add rust
           git -c user.name="CI Formatter" -c user.email="ci@example.invalid" commit -qm "unformatted source snapshot"
           cargo fmt --manifest-path rust/Cargo.toml
+          cargo fmt --manifest-path rust/desktop/Cargo.toml
           git diff --binary > ../rustfmt.patch
           test -s ../rustfmt.patch || { echo "No rustfmt changes were generated"; exit 1; }
       - name: Upload rustfmt patch
