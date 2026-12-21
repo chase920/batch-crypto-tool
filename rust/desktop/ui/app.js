@@ -57,6 +57,7 @@ async function refreshPendingJobs() {
           const password = el("password").value;
           if (!password) throw new Error("请先重新输入任务密码；密码不会保存在本地日志中");
           const newJob = await invoke("resume_pending_job", { jobId: job.jobId, password });
+          el("password").value = "";
           activeJob = newJob;
           el("job-id").textContent = "恢复任务编号：" + newJob;
           el("cancel").disabled = false;
@@ -121,6 +122,7 @@ el("start").addEventListener("click", async () => {
       destinations: action === "decrypt" ? pathsFrom("destinations") : null
     };
     const jobId = await invoke("start_batch", { request });
+    el("password").value = "";
     activeJob = jobId;
     el("job-id").textContent = "任务编号：" + jobId;
     el("cancel").disabled = false;
