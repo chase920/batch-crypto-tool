@@ -523,3 +523,16 @@
 - 使用本地 Node.js 22 对镜像的桌面 `app.js` 执行 `node --check`，语法检查通过；该检查不是 Tauri WebView 交互测试。
 - 最新提交 `926e1cb0` 的 Actions push 与 pull_request 查询仍均无 run 记录；PR #4 重新打开后仍未触发工作流。没有 Rust/rustfmt 工具链，不能本地 cargo check/test/fmt/clippy。
 - 仍需在 GitHub Actions 获得 Windows 2022 / Ubuntu 22.04 绿色构建，应用 rustfmt patch 并复测；UOS GTK/WebKitGTK/兆芯实机与 PDF 阅读器互操作继续列为阻断验收项。
+
+
+### 2026-12-21：P0/P1 代码复核与最终验收阻塞记录
+
+- 复核 PDF 验证逻辑后，将“密码验证”和“磁盘加密状态验证”拆开：先用指定密码成功加载输出，再重新无密码读取磁盘文件并检查 /Encrypt 字典，避免把已认证内存文档的状态误当作磁盘文件加密状态。
+- 复核 Tauri 桌面任务恢复流程，增加恢复互斥预留，避免两个并发恢复请求启动重复任务；只有旧任务日志成功写入 resumed 标记后才释放预留。
+- 桌面扫描与预览均在 Tauri blocking pool 执行；批量任务也在 blocking pool 执行，UI 通过事件获取进度和结果。
+- 桌面密码在 Rust 任务线程使用 zeroize::Zeroizing<String>；前端提交后清空密码框，JSONL 不记录密码。
+- 更新 DEVELOPMENT_GUIDE.md、QUALITY_MANAGEMENT.md、RUST_REWRITE_PLAN.md，把 Tauri 桌面壳和 PDF 实施状态写入工程文档，并明确任务恢复不是断点续传、密码清单/加密审计日志仍未完成。
+- 核对 Tauri 2 官方文档：dialog 插件支持多文件/目录选择，withGlobalTauri 可通过 window.__TAURI__.dialog.open 调用；Linux Tauri 2 的 WebKitGTK 4.1 依赖与 Ubuntu 22.04 基线相符。
+- 核对 pdf-encrypt 0.3.1 docs.rs：encrypt_pdf 默认 AES-256，decrypt_pdf 使用提供的密码；lopdf 文档确认 /Encrypt 字典可用于检测磁盘加密状态。此为 API/文档核验，不等于本项目构建和阅读器互操作通过。
+- 最新分支提交：9e92bdbc。Actions push 与 pull_request 仍无运行记录；PR #4 保持 Draft，重新打开也未触发工作流。当前无法执行 Rust 编译、rustfmt、Clippy 和单测。
+- **最终结论：P0/P1 代码实现已大幅推进，但尚未达到质量管理规范的验收停止条件。** 未合并 main、未修改 Python 保底分支、未创建正式 tag、未发布安装包。
