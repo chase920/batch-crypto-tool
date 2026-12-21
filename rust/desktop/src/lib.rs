@@ -17,7 +17,8 @@ static NEXT_JOB_ID: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Default)]
 struct AppState {
-    cancellations: Arc<Mutex<std::collections::HashMap<String, Arc<AtomicBool>>>>,\n    closing: AtomicBool,
+    cancellations: Arc<Mutex<std::collections::HashMap<String, Arc<AtomicBool>>>>,
+    closing: AtomicBool,
 }
 
 #[derive(serde::Deserialize)]
