@@ -3,7 +3,6 @@ const listen = window.__TAURI__.event.listen;
 const openDialog = window.__TAURI__.dialog.open;
 const el = (id) => document.getElementById(id);
 let activeJob = null;
-let scannedEncrypted = [];
 
 function pathsFrom(id) {
   return el(id).value.split(/\r?\n/).map(v => v.trim()).filter(Boolean);
@@ -75,7 +74,6 @@ async function refreshPendingJobs() {
 }
 el("refresh-pending").addEventListener("click", refreshPendingJobs);
 function renderScan(data) {
-  scannedEncrypted = data.entries.filter(e => e.status.startsWith("已加密")).map(e => e.path);
   const lines = [
     `扫描文件：${data.entries.length}；已识别加密：${data.encryptedCount}；未识别：${data.unrecognizedCount}；跳过符号链接：${data.skippedSymlinks}`,
     ...data.entries.map(e => `${e.status} | ${e.path}${e.contentType ? " | " + e.contentType : ""}`),
@@ -155,6 +153,7 @@ listen("batch-completed", async ({ payload }) => {
     ...payload.successes.map(v => "成功 | " + v),
     ...payload.failures.map(v => "失败 | " + v)
   ].join("\n"), payload.failed ? "error" : "success");
+  await refreshPendingJobs();
   try {
     const log = await invoke("read_job_history", { jobId: payload.jobId });
     el("journal").textContent = log;
