@@ -10,7 +10,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use zip::ZipArchive;
 
-use crate::{aes_zip, csv_tsv, legacy_container};
+use crate::{aes_zip, csv_tsv, legacy_container, pdf};
 
 const BENC_MAGIC: &[u8; 8] = b"BENC1F1E";
 
@@ -18,6 +18,7 @@ const BENC_MAGIC: &[u8; 8] = b"BENC1F1E";
 pub enum ContainerKind {
     Benc1f1e,
     WinZipAes,
+    Pdf,
 }
 
 /// Validate the WinZip AES extra field for AES-256 (strength 3).
@@ -47,6 +48,9 @@ pub fn detect_container(path: impl AsRef<Path>) -> Result<ContainerKind> {
     if count >= BENC_MAGIC.len() && &prefix == BENC_MAGIC {
         return Ok(ContainerKind::Benc1f1e);
     }
+    if count >= 5 && &prefix[..5] == b"%PDF-" && pdf::is_encrypted(path.as_ref())? {
+        return Ok(ContainerKind::Pdf);
+    }
     if count >= 4 && &prefix[..2] == b"PK" {
         // A ZIP signature alone does not mean that the archive is encrypted.
         // Only our one-entry encrypted ZIP container is accepted here.
@@ -73,6 +77,14 @@ pub fn detect_container(path: impl AsRef<Path>) -> Result<ContainerKind> {
 pub fn encrypt_path(source: impl AsRef<Path>, password: &str) -> Result<PathBuf> {
     let source = source.as_ref();
     let extension = source.extension().and_then(|v| v.to_str()).unwrap_or("");
+    if extension.eq_ignore_ascii_case("pdf") {
+        if !pdf::is_pdf(source)? {
+            bail!("PDF 扩展名与文件内容不匹配");
+        }
+        let destination = pdf::protected_sibling_path(source)?;
+        pdf::encrypt_to_new(source, &destination, password)?;
+        return Ok(destination);
+    }
     if extension.eq_ignore_ascii_case("csv") || extension.eq_ignore_ascii_case("tsv") {
         return csv_tsv::encrypt_csv_tsv(source, password);
     }
@@ -93,6 +105,13 @@ pub fn decrypt_path(
     let destination = destination.as_ref();
     match detect_container(source)? {
         ContainerKind::Benc1f1e => legacy_container::decrypt_file(source, destination, password),
+        ContainerKind::Pdf => {
+            let extension = destination.extension().and_then(|v| v.to_str()).unwrap_or("");
+            if !extension.eq_ignore_ascii_case("pdf") {
+                bail!("PDF 原生密文的解密目标必须是 PDF");
+            }
+            pdf::decrypt_to_new(source, destination, password)
+        }
         ContainerKind::WinZipAes => {
             let extension = destination.extension().and_then(|v| v.to_str()).unwrap_or("");
             if !extension.eq_ignore_ascii_case("csv") && !extension.eq_ignore_ascii_case("tsv") {
