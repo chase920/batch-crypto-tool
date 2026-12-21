@@ -144,8 +144,8 @@ mod tests {
     #[test]
     fn dispatches_other_files_to_benc_and_rejects_unknown_data() {
         let dir = tempfile::tempdir().unwrap();
-        let source = dir.path().join("report.pdf");
-        fs::write(&source, b"%PDF-1.7\\nexample\\n").unwrap();
+        let source = dir.path().join("report.txt");
+        fs::write(&source, b"plain text payload\\n").unwrap();
         let encrypted = encrypt_path(&source, "dispatch-password").unwrap();
         assert_eq!(detect_container(&encrypted).unwrap(), ContainerKind::Benc1f1e);
         let restored = dir.path().join("restored.pdf");
@@ -155,6 +155,37 @@ mod tests {
         let unknown = dir.path().join("unknown.bin");
         fs::write(&unknown, b"plain bytes").unwrap();
         assert!(detect_container(&unknown).is_err());
+    }
+
+    #[test]
+    fn dispatches_pdf_to_native_encryption_and_detects_status() {
+        use lopdf::{dictionary, Document, Object, Stream};
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("report.pdf");
+        let mut doc = Document::with_version("1.5");
+        let pages_id = doc.new_object_id();
+        let page_id = doc.new_object_id();
+        let resources_id = doc.add_object(dictionary! {});
+        let content_id = doc.add_object(Stream::new(dictionary! {}, Vec::new()));
+        doc.objects.insert(page_id, Object::Dictionary(dictionary! {
+            "Type" => "Page", "Parent" => pages_id,
+            "MediaBox" => vec![0.into(), 0.into(), 300.into(), 300.into()],
+            "Contents" => content_id, "Resources" => resources_id,
+        }));
+        doc.objects.insert(pages_id, Object::Dictionary(dictionary! {
+            "Type" => "Pages", "Kids" => vec![Object::Reference(page_id)], "Count" => 1,
+        }));
+        let catalog_id = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+        doc.trailer.set("Root", catalog_id);
+        doc.save(&source).unwrap();
+
+        let encrypted = encrypt_path(&source, "dispatch-pdf-password").unwrap();
+        assert_eq!(encrypted.file_name().unwrap(), "report.protected.pdf");
+        assert_eq!(detect_container(&encrypted).unwrap(), ContainerKind::Pdf);
+        let restored = dir.path().join("restored.pdf");
+        decrypt_path(&encrypted, &restored, "dispatch-pdf-password").unwrap();
+        assert!(!pdf::is_encrypted(&restored).unwrap());
+        assert!(source.exists());
     }
 
     #[test]
