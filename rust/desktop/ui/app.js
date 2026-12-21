@@ -1,0 +1,103 @@
+const invoke = window.__TAURI__.core.invoke;
+const listen = window.__TAURI__.event.listen;
+const el = (id) => document.getElementById(id);
+let activeJob = null;
+let scannedEncrypted = [];
+
+function pathsFrom(id) {
+  return el(id).value.split(/\r?\n/).map(v => v.trim()).filter(Boolean);
+}
+function show(id, message, type = "") {
+  const node = el(id);
+  node.textContent = message;
+  node.className = "result " + type;
+}
+function requestBase() {
+  return { paths: pathsFrom("paths"), recursive: el("recursive").checked };
+}
+function renderScan(data) {
+  scannedEncrypted = data.entries.filter(e => e.status.startsWith("已加密")).map(e => e.path);
+  const lines = [
+    `扫描文件：${data.entries.length}；已识别加密：${data.encryptedCount}；未识别：${data.unrecognizedCount}；跳过符号链接：${data.skippedSymlinks}`,
+    ...data.entries.map(e => `${e.status} | ${e.path}${e.contentType ? " | " + e.contentType : ""}`),
+    ...data.issues.map(e => "扫描问题 | " + e)
+  ];
+  show("scan-result", lines.join("\n"), data.issues.length ? "error" : "success");
+}
+async function scan() {
+  const paths = pathsFrom("paths");
+  if (!paths.length) throw new Error("请先输入文件或目录路径");
+  const data = await invoke("scan_files", { request: { ...requestBase() } });
+  renderScan(data);
+  return data;
+}
+el("scan").addEventListener("click", async () => {
+  try { await scan(); } catch (e) { show("scan-result", String(e), "error"); }
+});
+el("preview").addEventListener("click", async () => {
+  try {
+    const data = await invoke("preview_encryption", { request: {
+      ...requestBase(), confirmUnrecognized: el("confirm").checked
+    }});
+    show("scan-result", [
+      `可执行：${data.ready.length}；已加密跳过：${data.alreadyEncrypted.length}；待确认：${data.awaitingConfirmation.length}`,
+      ...data.ready.map(p => "待加密 | " + p),
+      ...data.alreadyEncrypted.map(p => "跳过 | " + p),
+      ...data.awaitingConfirmation.map(p => "待确认 | " + p),
+      ...data.issues.map(p => "问题 | " + p)
+    ].join("\n"), data.awaitingConfirmation.length ? "error" : "success");
+  } catch (e) { show("scan-result", String(e), "error"); }
+});
+el("action").addEventListener("change", () => {
+  el("dest-wrap").hidden = el("action").value !== "decrypt";
+});
+el("start").addEventListener("click", async () => {
+  try {
+    const password = el("password").value;
+    if (!password) throw new Error("请输入密码");
+    const action = el("action").value;
+    const request = {
+      ...requestBase(),
+      action,
+      confirmUnrecognized: el("confirm").checked,
+      password,
+      destinations: action === "decrypt" ? pathsFrom("destinations") : null
+    };
+    const jobId = await invoke("start_batch", { request });
+    activeJob = jobId;
+    el("job-id").textContent = "任务编号：" + jobId;
+    el("cancel").disabled = false;
+    el("progress-bar").style.width = "0%";
+    el("progress-label").textContent = "任务已启动";
+    show("task-result", "正在处理，请勿关闭应用。取消操作会在当前文件处理完成后生效。");
+  } catch (e) { show("task-result", String(e), "error"); }
+});
+el("cancel").addEventListener("click", async () => {
+  if (!activeJob) return;
+  try {
+    await invoke("cancel_batch", { jobId: activeJob });
+    el("progress-label").textContent = "已请求取消，正在完成当前文件…";
+    el("cancel").disabled = true;
+  } catch (e) { show("task-result", String(e), "error"); }
+});
+listen("batch-progress", async ({ payload }) => {
+  if (payload.jobId !== activeJob) return;
+  const percent = payload.total ? Math.round(payload.current / payload.total * 100) : 0;
+  el("progress-bar").style.width = percent + "%";
+  el("progress-label").textContent = `已处理 ${payload.current}/${payload.total}：${payload.succeeded ? "成功" : "失败"}`;
+});
+listen("batch-completed", async ({ payload }) => {
+  if (payload.jobId !== activeJob) return;
+  el("cancel").disabled = true;
+  el("progress-bar").style.width = (payload.total ? Math.round(payload.completed / payload.total * 100) : 100) + "%";
+  el("progress-label").textContent = payload.cancelled ? "任务已取消" : "任务完成";
+  show("task-result", [
+    `总数：${payload.total}；已处理：${payload.completed}；成功：${payload.succeeded}；失败：${payload.failed}；待处理：${payload.pending}`,
+    ...payload.successes.map(v => "成功 | " + v),
+    ...payload.failures.map(v => "失败 | " + v)
+  ].join("\n"), payload.failed ? "error" : "success");
+  try {
+    const log = await invoke("read_job_history", { jobId: payload.jobId });
+    el("journal").textContent = log;
+  } catch (e) { el("journal").textContent = String(e); }
+});
