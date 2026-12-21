@@ -83,6 +83,16 @@ struct ProgressEvent {
     succeeded: bool,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PendingJobDto {
+    job_id: String,
+    action: String,
+    paths: Vec<String>,
+    recursive: bool,
+    confirm_unrecognized: bool,
+}
+
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct CompletionEvent {
@@ -164,6 +174,11 @@ async fn preview_encryption(request: PreviewRequest) -> Result<PreviewResponse, 
     if request.paths.is_empty() {
         return Err("请至少输入一个文件或目录路径".into());
     }
+    let saved_paths = request.paths.clone();
+    let saved_destinations = request.destinations.clone();
+    let saved_action = request.action.clone();
+    let saved_recursive = request.recursive;
+    let saved_confirm = request.confirm_unrecognized;
     let roots: Vec<PathBuf> = request.paths.into_iter().map(PathBuf::from).collect();
     let report = scan::scan_paths(&roots, request.recursive);
     let preview = batch::preview_encrypt(&report, request.confirm_unrecognized);
@@ -231,7 +246,11 @@ fn start_batch(
     append_journal(&app, &job_id, &serde_json::json!({
         "event": "started",
         "jobId": job_id,
-        "action": request.action,
+        "action": saved_action,
+        "paths": saved_paths,
+        "destinations": saved_destinations,
+        "recursive": saved_recursive,
+        "confirmUnrecognized": saved_confirm,
         "total": items.len(),
         "timestampMs": now
     }))?;
@@ -298,6 +317,86 @@ fn cancel_batch(state: State<'_, AppState>, job_id: String) -> Result<(), String
     Ok(())
 }
 
+
+#[tauri::command]
+fn list_pending_jobs(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<PendingJobDto>, String> {
+    let root = app.path().app_data_dir().map_err(|error| error.to_string())?.join("jobs");
+    if !root.exists() {
+        return Ok(Vec::new());
+    }
+    let active = state.cancellations.lock().map_err(|_| "任务状态锁不可用".to_string())?;
+    let mut pending = Vec::new();
+    for entry in fs::read_dir(root).map_err(|error| error.to_string())? {
+        let entry = entry.map_err(|error| error.to_string())?;
+        let path = entry.path();
+        if path.extension().and_then(|value| value.to_str()) != Some("jsonl") {
+            continue;
+        }
+        let job_id = path.file_stem().and_then(|value| value.to_str()).unwrap_or_default().to_string();
+        if active.contains_key(&job_id) {
+            continue;
+        }
+        let contents = fs::read_to_string(&path).map_err(|error| error.to_string())?;
+        let mut lines = contents.lines();
+        let Some(first) = lines.next() else { continue };
+        let first: serde_json::Value = serde_json::from_str(first).map_err(|error| error.to_string())?;
+        let last: Option<serde_json::Value> = contents.lines().last().and_then(|line| serde_json::from_str(line).ok());
+        if first.get("event").and_then(|value| value.as_str()) != Some("started")
+            || last.as_ref().and_then(|value| value.get("event")).and_then(|value| value.as_str()) == Some("completed")
+            || last.as_ref().and_then(|value| value.get("event")).and_then(|value| value.as_str()) == Some("resumed") {
+            continue;
+        }
+        let paths: Vec<String> = serde_json::from_value(first.get("paths").cloned().unwrap_or_default())
+            .map_err(|error| error.to_string())?;
+        pending.push(PendingJobDto {
+            job_id,
+            action: first.get("action").and_then(|value| value.as_str()).unwrap_or("encrypt").to_string(),
+            paths,
+            recursive: first.get("recursive").and_then(|value| value.as_bool()).unwrap_or(false),
+            confirm_unrecognized: first.get("confirmUnrecognized").and_then(|value| value.as_bool()).unwrap_or(false),
+        });
+    }
+    pending.sort_by(|left, right| left.job_id.cmp(&right.job_id));
+    Ok(pending)
+}
+
+#[tauri::command]
+fn resume_pending_job(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    job_id: String,
+    password: String,
+) -> Result<String, String> {
+    if !job_id.starts_with("job-") || job_id.contains('/') || job_id.contains('\\') {
+        return Err("任务编号无效".into());
+    }
+    if password.is_empty() {
+        return Err("恢复任务前请重新输入密码；密码不会持久化保存".into());
+    }
+    let path = journal_path(&app, &job_id)?;
+    let contents = fs::read_to_string(&path).map_err(|error| error.to_string())?;
+    let first_line = contents.lines().next().ok_or_else(|| "任务日志为空".to_string())?;
+    let first: serde_json::Value = serde_json::from_str(first_line).map_err(|error| error.to_string())?;
+    if first.get("event").and_then(|value| value.as_str()) != Some("started") {
+        return Err("任务记录格式无效".into());
+    }
+    let request = BatchRequest {
+        action: first.get("action").and_then(|value| value.as_str()).unwrap_or("encrypt").to_string(),
+        paths: serde_json::from_value(first.get("paths").cloned().unwrap_or_default()).map_err(|error| error.to_string())?,
+        destinations: serde_json::from_value(first.get("destinations").cloned().unwrap_or(serde_json::Value::Null))
+            .map_err(|error| error.to_string())?,
+        recursive: first.get("recursive").and_then(|value| value.as_bool()).unwrap_or(false),
+        confirm_unrecognized: first.get("confirmUnrecognized").and_then(|value| value.as_bool()).unwrap_or(false),
+        password,
+    };
+    let new_job = start_batch(app.clone(), state, request)?;
+    append_journal(&app, &job_id, &serde_json::json!({
+        "event": "resumed",
+        "newJobId": new_job
+    }))?;
+    Ok(new_job)
+}
+
 #[tauri::command]
 fn read_job_history(app: AppHandle, job_id: String) -> Result<String, String> {
     if !job_id.starts_with("job-") || job_id.contains('/') || job_id.contains('\\') {
@@ -316,6 +415,8 @@ pub fn run() {
             preview_encryption,
             start_batch,
             cancel_batch,
+            list_pending_jobs,
+            resume_pending_job,
             read_job_history
         ])
         .run(tauri::generate_context!())
