@@ -422,15 +422,22 @@ fn resume_pending_job(
         }
         jobs.insert(job_id.clone(), Arc::new(AtomicBool::new(false)));
     }
-    let new_job_result = start_batch(app.clone(), state, request);
-    if let Ok(mut jobs) = cancellation_map.lock() {
-        jobs.remove(&job_id);
-    }
-    let new_job = new_job_result?;
+    let new_job = match start_batch(app.clone(), state, request) {
+        Ok(new_job) => new_job,
+        Err(error) => {
+            if let Ok(mut jobs) = cancellation_map.lock() {
+                jobs.remove(&job_id);
+            }
+            return Err(error);
+        }
+    };
     append_journal(&app, &job_id, &serde_json::json!({
         "event": "resumed",
         "newJobId": new_job
     }))?;
+    if let Ok(mut jobs) = cancellation_map.lock() {
+        jobs.remove(&job_id);
+    }
     Ok(new_job)
 }
 
