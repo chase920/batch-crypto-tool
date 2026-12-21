@@ -108,7 +108,7 @@ struct CompletionEvent {
 }
 
 fn default_decryption_destination(source: &std::path::Path) -> PathBuf {
-    let name = source.file_name().unwrap_or_default().to_string_lossy();
+    let name = source.file_name().unwrap_or_else(|| std::ffi::OsStr::new("file")).to_string_lossy();
     let base = if name.to_ascii_lowercase().ends_with(".protected.pdf") {
         name[..name.len() - ".protected.pdf".len()].to_string() + ".pdf"
     } else if name.to_ascii_lowercase().ends_with(".enc") {
@@ -119,7 +119,7 @@ fn default_decryption_destination(source: &std::path::Path) -> PathBuf {
         format!("{name}.decrypted")
     };
     let base_path = PathBuf::from(base);
-    let file_stem = base_path.file_stem().unwrap_or_default().to_string_lossy();
+    let file_stem = base_path.file_stem().unwrap_or_else(|| std::ffi::OsStr::new("file")).to_string_lossy();
     match base_path.extension().and_then(|value| value.to_str()) {
         Some(extension) => source.with_file_name(format!("{file_stem}.decrypted.{extension}")),
         None => source.with_file_name(format!("{file_stem}.decrypted")),
