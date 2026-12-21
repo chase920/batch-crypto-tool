@@ -564,3 +564,11 @@
 - 查询全部 job steps 返回空数组，job logs URL 为 null；下载 job logs 返回 BlobNotFound，run artifacts 为空。说明失败发生在步骤日志/runner 执行之前，无法从现有证据判断是私有仓库 hosted runner 配额、runner 分配还是其他 GitHub Actions 服务问题。
 - 已对两个 workflow run 执行 rerun-failed-jobs；重跑后仍无步骤日志并失败。不能把这次结果归因于 Rust 源码编译错误，也不能标记测试通过。
 - 仓库当前为 private；建议仓库管理员检查 GitHub Actions billing/minutes、Actions enabled 状态及 runner availability，或提供可用 self-hosted runner。待 runner 可执行后，优先获取 rustfmt-review-patch，再根据实际编译/测试日志修复。
+
+
+### 2026-12-21：修复 Tauri AppState 源码分隔符并复查 CI
+
+- 在 `rust/desktop/src/lib.rs` 发现 AppState 的 `cancellations` 字段后包含字面量 `\\n`，而非源码换行；该内容会导致 Rust 语法解析失败。已在提交中改为真实换行。
+- 修复提交：`0c9d44e657f58382e4f151d7d722fa08c74f2f42cb7ecad0cd10bf01c7020723`。
+- 该 push 触发 Rust Rewrite Checks run #200（`50748772300`）及 UOS 20 Compatibility Baseline run #154（`50748772344`）；所有 job 再次在步骤启动前显示 failure，steps 为 null、logs_url 为 null，仍无可读取的构建日志。不能据此认定源码编译成功或失败。
+- 当前仍缺 Rust 工具链，无法本地 cargo check/test/fmt/clippy。下一步必须先恢复 GitHub Actions runner 执行能力，再根据实际日志验收；UOS ABI workflow 不是 UOS GUI 实机测试。
