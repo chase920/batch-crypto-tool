@@ -21,7 +21,7 @@ function addSelectedPaths(selected) {
   const values = Array.isArray(selected) ? selected : [selected];
   const existing = new Set(pathsFrom("paths"));
   for (const value of values) existing.add(value);
-  el("paths").value = [...existing].join("\\n");
+  el("paths").value = [...existing].join("\n");
 }
 el("choose-files").addEventListener("click", async () => {
   try {
@@ -160,4 +160,4 @@ listen("batch-completed", async ({ payload }) => {
     el("journal").textContent = log;
   } catch (e) { el("journal").textContent = String(e); }
 });
-\nrefreshPendingJobs();\n
+refreshPendingJobs();
