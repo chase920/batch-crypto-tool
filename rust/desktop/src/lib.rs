@@ -188,7 +188,7 @@ async fn preview_encryption(request: PreviewRequest) -> Result<PreviewResponse, 
     let roots: Vec<PathBuf> = request.paths.into_iter().map(PathBuf::from).collect();
     let recursive = request.recursive;
     let confirm_unrecognized = request.confirm_unrecognized;
-    let _task = tauri::async_runtime::spawn_blocking(move || {
+    tauri::async_runtime::spawn_blocking(move || {
         let report = scan::scan_paths(&roots, recursive);
         let preview = batch::preview_encrypt(&report, confirm_unrecognized);
         PreviewResponse {
@@ -276,7 +276,7 @@ fn start_batch(
     let cancellations_for_task = state.cancellations.clone();
     let job_for_task = job_id.clone();
     let password = zeroize::Zeroizing::new(request.password);
-    tauri::async_runtime::spawn_blocking(move || {
+    let _task = tauri::async_runtime::spawn_blocking(move || {
         let progress_app = app_for_task.clone();
         let progress_job = job_for_task.clone();
         let report = batch::run_batch_with_cancel(action, &items, password.as_str(), &cancel, |current, total, item, succeeded| {
