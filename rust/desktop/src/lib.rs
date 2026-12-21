@@ -9,7 +9,7 @@ use std::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         Arc, Mutex,
     },
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -17,7 +17,7 @@ static NEXT_JOB_ID: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Default)]
 struct AppState {
-    cancellations: Arc<Mutex<std::collections::HashMap<String, Arc<AtomicBool>>>>,
+    cancellations: Arc<Mutex<std::collections::HashMap<String, Arc<AtomicBool>>>>,\n    closing: AtomicBool,
 }
 
 #[derive(serde::Deserialize)]
@@ -472,8 +472,29 @@ pub fn run() {
             read_job_history
         ])
         .on_window_event(|window, event| {
-            if matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
-                request_cancel_all(&window.state::<AppState>());
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let state = window.state::<AppState>();
+                if state.closing.swap(true, Ordering::AcqRel) {
+                    return;
+                }
+                api.prevent_close();
+                request_cancel_all(&state);
+                let cancellations = state.cancellations.clone();
+                let close_window = window.clone();
+                let _shutdown = tauri::async_runtime::spawn_blocking(move || {
+                    let deadline = Instant::now() + Duration::from_secs(30);
+                    loop {
+                        let no_active_jobs = cancellations
+                            .lock()
+                            .map(|jobs| jobs.is_empty())
+                            .unwrap_or(true);
+                        if no_active_jobs || Instant::now() >= deadline {
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(50));
+                    }
+                    let _ = close_window.close();
+                });
             }
         })
         .run(tauri::generate_context!())
