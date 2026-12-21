@@ -462,3 +462,50 @@
 - PDF 签名、表单、嵌入附件、XFA、增量更新和特殊厂商扩展的保留情况尚未建立样本矩阵。
 - P0 的 Tauri 2 应用壳、命令桥接、前端进度/取消/错误报告及持久化队列尚未实现；本轮尚未达到用户要求的 P0/P1 停止条件。
 - 未发布版本、未创建正式 tag、未合并任何分支。
+
+
+### 2026-12-21：P0 Tauri 桌面业务闭环与可恢复批量任务首版
+
+**起始检查**
+- 研发范围仅限 `rust-tauri-rewrite-v2`。PR #4 仍为 Draft，base 为 `main`，不得合并；PR #3 是独立 UOS/Windows 修复分支，不纳入本轮。
+- 本轮检查的 Rust 分支已有核心扫描、预览、批量执行 API，但不存在 `src-tauri`、桌面入口或 UI。
+- 对此前 PDF 依赖核对 docs.rs：`pdf-encrypt 0.3.1` 的 `encrypt_pdf` / `decrypt_pdf` 文件接口存在，默认加密配置为 AES-256；这只能确认 API 文档，不能替代本项目编译和真实 PDF 互操作测试。
+- 最新 SHA 的 Actions 查询（push 与 pull_request）均未返回运行记录。GitHub 连接器未提供 workflow_dispatch；容器无 Rust/rustfmt 工具链，且外网 DNS 不可用，不能在本地编译或生成 rustfmt 补丁。
+
+**P0 代码变更**
+- 新增独立 `rust/desktop` Tauri 2 crate，避免把桌面运行时依赖引入纯 Rust 核心库。
+- 新增 Tauri 2 配置、构建脚本、Windows GUI 入口、最小权限 capability 与原生 dialog 插件。
+- 新增中文桌面界面：原生多文件/文件夹选择、递归扫描、扫描结果、加密预览、未识别文件显式确认、加密/解密、密码输入、进度、取消、成功/失败报告。
+- 新增 Tauri commands：`scan_files`、`preview_encryption`、`start_batch`、`cancel_batch`、`list_pending_jobs`、`resume_pending_job`、`read_job_history`。
+- 批量任务放入 Tauri blocking pool，不在 UI 线程执行；进度与完成结果通过事件推送。
+- 本地 app-data 中以 JSONL 持久化任务定义、进度和结果；不写入密码。异常退出后可列出未完成任务，要求重新输入密码后重新执行；这是整批重跑，不是断点续传，已有输出仍因 no-clobber 规则拒绝覆盖。
+- 解密默认输出名改为 `<stem>.decrypted.<ext>`，避免默认覆盖原件；可通过 UI 提供显式目标路径。
+- 新增默认解密输出路径单元测试。
+
+**CI 变更**
+- Rust Rewrite Checks 加入 Ubuntu Tauri 系统依赖安装、Windows/Ubuntu 桌面 crate 编译与测试、桌面 JS 语法和 Tauri JSON 配置检查。
+- rustfmt patch 生成步骤现在覆盖核心 crate 与桌面 crate。
+- 这些是工作流配置变更；当前提交未获得 Actions run，不能声称 CI 通过。核心 crate 现有 rustfmt 债务仍需在实际 Actions 中生成/应用补丁。
+
+**关键提交**
+- `b98425d5` — Tauri 桌面 crate manifest
+- `7847e352` — 桌面入口
+- `7f344879` — Tauri 命令桥接与任务日志初版
+- `0a0dccf0` — 释放完成任务状态并注册 dialog 插件
+- `93478227` — 文件选择权限
+- `68f8c98a` — 原生文件/目录选择 UI
+- `d8919bfd` — 安全默认解密输出路径
+- `53fb5806` — 默认输出路径测试
+- `3a4b50bb` / `85ec025e` / `9040b18f` — 持久化任务定义、中断任务重新执行、恢复防重复及任务注册顺序修复
+- `75efe6f6` / `3a3aeace` / `bad1e95c` — Windows/Linux 桌面编译、测试和静态检查工作流
+- `758b6348` — Rust README 更新
+- `9ab38504` — 迁移矩阵更新
+- `29a62e93` — 修正预览命令中误放的任务快照变量
+
+**尚未验收**
+- Tauri crate 在 Windows/Ubuntu 编译与单测尚无本轮 Actions 证据；桌面 UI 未进行实际点击/文件选择测试。
+- UOS 20 GTK/WebKitGTK 依赖、兆芯设备启动、DEB 打包安装/卸载未测试；glibc 2.17 核心库基线不能替代 Tauri 桌面验证。
+- PDF P1 新依赖与测试同样没有本轮 Windows/Linux Actions 证据，亦未完成 Adobe Reader/Edge/Chrome 互操作。
+- rustfmt 质量门禁此前失败，当前核心 Rust 文件的格式债务仍待 CI patch 修复。
+- 任务恢复采用整批重跑，不保存密码、不保存单文件断点；如果此前部分文件已成功输出，恢复时会因目标已存在而报告冲突，需要用户处理后再次执行。
+- 本轮未合并 PR、未修改 main/Python 保底分支、未创建 tag、未发布安装包。
