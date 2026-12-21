@@ -3,7 +3,7 @@ use batch_crypto_tool::{batch, scan};
 use serde::Serialize;
 use std::{
     fs::{self, OpenOptions},
-    io::Write,
+    io::{Read, Seek, SeekFrom, Write},
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -153,8 +153,16 @@ fn append_journal(app: &AppHandle, job_id: &str, record: &impl Serialize) -> Res
     let path = journal_path(app, job_id)?;
     let parent = path.parent().ok_or_else(|| "任务日志目录无效".to_string())?;
     fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-    let mut file = OpenOptions::new().create(true).append(true).open(path)
+    let mut file = OpenOptions::new().create(true).append(true).read(true).open(path)
         .map_err(|error| error.to_string())?;
+    if file.metadata().map_err(|error| error.to_string())?.len() > 0 {
+        file.seek(SeekFrom::End(-1)).map_err(|error| error.to_string())?;
+        let mut last = [0_u8; 1];
+        file.read_exact(&mut last).map_err(|error| error.to_string())?;
+        if last[0] != b'\\n' {
+            file.write_all(b"\\n").map_err(|error| error.to_string())?;
+        }
+    }
     serde_json::to_writer(&mut file, record).map_err(|error| error.to_string())?;
     file.write_all(b"\n").map_err(|error| error.to_string())?;
     file.sync_data().map_err(|error| error.to_string())
@@ -262,7 +270,7 @@ fn start_batch(
     tauri::async_runtime::spawn_blocking(move || {
         let progress_app = app_for_task.clone();
         let progress_job = job_for_task.clone();
-        let report = batch::run_batch_with_cancel(action, &items, &password, &cancel, |current, total, item, succeeded| {
+        let report = batch::run_batch_with_cancel(action, &items, password.as_str(), &cancel, |current, total, item, succeeded| {
             let event = ProgressEvent {
                 job_id: progress_job.clone(),
                 current,
