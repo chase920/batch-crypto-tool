@@ -159,8 +159,8 @@ fn append_journal(app: &AppHandle, job_id: &str, record: &impl Serialize) -> Res
         file.seek(SeekFrom::End(-1)).map_err(|error| error.to_string())?;
         let mut last = [0_u8; 1];
         file.read_exact(&mut last).map_err(|error| error.to_string())?;
-        if last[0] != b'\\n' {
-            file.write_all(b"\\n").map_err(|error| error.to_string())?;
+        if last[0] != b'\n' {
+            file.write_all(b"\n").map_err(|error| error.to_string())?;
         }
     }
     serde_json::to_writer(&mut file, record).map_err(|error| error.to_string())?;
