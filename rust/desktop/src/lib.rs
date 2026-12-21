@@ -321,3 +321,24 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("启动批量加解密桌面应用失败");
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_decryption_paths_keep_format_extensions_and_avoid_originals() {
+        assert_eq!(
+            default_decryption_destination(std::path::Path::new("table.csv.zip")),
+            PathBuf::from("table.decrypted.csv")
+        );
+        assert_eq!(
+            default_decryption_destination(std::path::Path::new("report.protected.pdf")),
+            PathBuf::from("report.decrypted.pdf")
+        );
+        assert_eq!(
+            default_decryption_destination(std::path::Path::new("archive.txt.enc")),
+            PathBuf::from("archive.decrypted.txt")
+        );
+    }
+}
