@@ -139,7 +139,12 @@ el("cancel").addEventListener("click", async () => {
     el("cancel").disabled = true;
   } catch (e) { show("task-result", String(e), "error"); }
 });
-listen("shutdown-requested", () => {\n  el("progress-label").textContent = "正在取消后续任务并等待当前文件安全结束…";\n  el("start").disabled = true;\n  el("cancel").disabled = true;\n});\nlisten("batch-progress", async ({ payload }) => {
+listen("shutdown-requested", () => {
+  el("progress-label").textContent = "正在取消后续任务并等待当前文件安全结束…";
+  el("start").disabled = true;
+  el("cancel").disabled = true;
+});
+listen("batch-progress", async ({ payload }) => {
   if (payload.jobId !== activeJob) return;
   const percent = payload.total ? Math.round(payload.current / payload.total * 100) : 0;
   el("progress-bar").style.width = percent + "%";
