@@ -246,8 +246,6 @@ fn start_batch(
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|error| error.to_string())?.as_millis();
     let job_id = format!("job-{}-{}", now, NEXT_JOB_ID.fetch_add(1, Ordering::Relaxed));
     let cancel = Arc::new(AtomicBool::new(false));
-    state.cancellations.lock().map_err(|_| "任务状态锁不可用".to_string())?
-        .insert(job_id.clone(), cancel.clone());
     append_journal(&app, &job_id, &serde_json::json!({
         "event": "started",
         "jobId": job_id,
@@ -259,6 +257,8 @@ fn start_batch(
         "total": items.len(),
         "timestampMs": now
     }))?;
+    state.cancellations.lock().map_err(|_| "任务状态锁不可用".to_string())?
+        .insert(job_id.clone(), cancel.clone());
 
     let app_for_task = app.clone();
     let cancellations_for_task = state.cancellations.clone();
@@ -378,8 +378,16 @@ fn resume_pending_job(
     if password.is_empty() {
         return Err("恢复任务前请重新输入密码；密码不会持久化保存".into());
     }
+    if state.cancellations.lock().map_err(|_| "任务状态锁不可用".to_string())?.contains_key(&job_id) {
+        return Err("该任务仍在运行，不能重复恢复".into());
+    }
     let path = journal_path(&app, &job_id)?;
     let contents = fs::read_to_string(&path).map_err(|error| error.to_string())?;
+    let last: Option<serde_json::Value> = contents.lines().last().and_then(|line| serde_json::from_str(line).ok());
+    let last_event = last.as_ref().and_then(|value| value.get("event")).and_then(|value| value.as_str());
+    if last_event == Some("completed") || last_event == Some("resumed") {
+        return Err("该任务已经完成或已恢复，不能重复执行".into());
+    }
     let first_line = contents.lines().next().ok_or_else(|| "任务日志为空".to_string())?;
     let first: serde_json::Value = serde_json::from_str(first_line).map_err(|error| error.to_string())?;
     if first.get("event").and_then(|value| value.as_str()) != Some("started") {
