@@ -555,3 +555,12 @@
 - UI 在等待期间禁用新的任务启动/取消按钮并显示清理提示。
 - Node.js 22 对镜像 UI 脚本执行 node --check 通过；Tauri WindowEvent 关闭 API 已核对官方 docs.rs；仍需实际 Windows/UOS 窗口事件测试。
 - 相关提交：3b96619f、ec1058c6、bb47a790、6b3e651b。
+
+
+### 2026-12-21：首次触发 Rust/UOS CI，Runner 阶段失败
+
+- 通过 PR #4 重新打开触发了当前分支 SHA 的 push workflow：Rust Rewrite Checks run `50744939998`（run #197）；UOS 20 Compatibility Baseline run `50744939967`（run #151）。
+- Rust workflow 的 Windows、Ubuntu、Clippy、formatting、static-checks 五个 job 均 completed/failure；UOS glibc 2.17 job 也 completed/failure。
+- 查询全部 job steps 返回空数组，job logs URL 为 null；下载 job logs 返回 BlobNotFound，run artifacts 为空。说明失败发生在步骤日志/runner 执行之前，无法从现有证据判断是私有仓库 hosted runner 配额、runner 分配还是其他 GitHub Actions 服务问题。
+- 已对两个 workflow run 执行 rerun-failed-jobs；重跑后仍无步骤日志并失败。不能把这次结果归因于 Rust 源码编译错误，也不能标记测试通过。
+- 仓库当前为 private；建议仓库管理员检查 GitHub Actions billing/minutes、Actions enabled 状态及 runner availability，或提供可用 self-hosted runner。待 runner 可执行后，优先获取 rustfmt-review-patch，再根据实际编译/测试日志修复。
