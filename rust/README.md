@@ -17,7 +17,7 @@
 - BENC1F1E 加密容器：新加密采用与 Python 基线相同的 v2 格式（PBKDF2-HMAC-SHA256 + AES-256-CTR + HMAC-SHA256）；解密兼容 v1 AES-256-GCM 与 v2 流式格式。
 - Python ↔ Rust BENC1F1E 双向兼容测试：Python v1/v2 密文由 Rust 解密，Python 验证并解密 Rust v2 输出；Windows 2022 与 Ubuntu 22.04 CI 通过。
 - WinZip AES-256 单文件容器：Rust 可解密 Python pyzipper 生成的 AES ZIP，Python 也可解密 Rust 输出；Windows 2022 与 Ubuntu 22.04 CI 通过。
-- 内容签名分发层（`file_dispatch`）：根据源文件扩展名将 CSV/TSV 路由到 WinZip AES-256 原始字节容器，其他文件路由到 BENC1F1E；BENC 按魔数识别，ZIP 则解析中央目录并要求恰好一个条目，同时检查加密标志和 WinZip AES 方法号（AES/99）；普通 ZIP、ZipCrypto 不会被误判为本工具 AES 密文；未知格式拒绝处理。新增普通 ZIP 误判回归测试。包含 CSV、PDF 二进制容器往返和错误目标扩展名测试。
+- 内容签名分发层（`file_dispatch`）：CSV/TSV 路由到 WinZip AES-256 原始字节容器；PDF 扩展名与 PDF 魔数一致时路由到 PDF 原生 AES-256 Standard Security Handler，输出为同目录 `<stem>.protected.pdf` 并保留原件；其余格式路由到 BENC1F1E。BENC 按魔数识别，ZIP 解析中央目录并要求恰好一个条目，同时检查加密标志和 WinZip AES 方法号（AES/99）；PDF 通过解析加密字典识别，不按后缀推断密文。普通 ZIP、ZipCrypto 不会被误判为本工具 AES 密文。PDF 使用 `pdf-encrypt 0.3.1` / `lopdf 0.40.0`，加密后用指定密码重新打开验证，解密后检查加密字典已移除；所有输出先写入私有临时目录，再经 no-clobber 安全复制发布。已新增 PDF 往返、错误密码、重复加密、损坏 PDF 和目标冲突测试；这些新增测试尚待本次 CI 执行验证。
 - 扫描到批量预览（`batch::preview_encrypt`）：默认只把本工具已加密文件放入跳过列表，未知文件进入待确认列表；只有调用方显式确认后才进入待加密队列。确认加入的 `BatchItem` 会保留扫描时的 `ContentKind` 提示，执行器不信任该提示作为安全依据。此 API 只生成预览，不执行加密或修改文件。
 - 只读目录扫描（`scan::scan_paths`）：支持多根路径、可选递归、路径去重和稳定排序；遍历时跳过已观测到的符号链接，目录/文件读取错误独立记录；基于路径的 std::fs 仍存在并发替换 TOCTOU 窗口，不能作为对抗恶意并发修改的沙箱；识别本工具 BENC 与单条目 WinZip AES 容器。对未识别容器的文件附加 `ScanEntry.content` 内容提示（PDF/OLE/OOXML/普通 ZIP/UTF-8 文本/Unknown），按魔数识别扩展名伪装的 PDF；探测失败记录为扫描问题。未识别容器仍不等于明文或可安全加密。
 - CSV/TSV 业务入口（`csv_tsv`）：按原始字节封装为同目录 `<文件名>.zip`，不转码、不转 XLSX、不改变 BOM、换行、公式文本或非法字节；解密到调用方指定的 CSV/TSV 路径。源文件保留，由上层在校验成功后决定是否删除；拒绝覆盖已有目标。
@@ -34,7 +34,7 @@
 
 尚无完整 Tauri 桌面界面、持久化批量任务队列、PDF/Office/普通 ZIP/7z/RAR 等格式适配、密码清单与加密日志或安装包。CSV/TSV 目前提供经过测试的 Rust 业务 API，扫描器已可附加内容类型提示，但尚未接入 GUI 和持久化批量任务队列，不能视为完整桌面产品已支持。
 
-## 最近一次 CI 验收（2026-12-18）
+## 最近一次已核实 CI 验收（2026-12-18；不覆盖本轮新增 PDF 代码）
 
 - Windows 2022：Rust 单元测试 29/29（Unix 符号链接专项测试按平台条件编译跳过）、交叉集成测试 2/2，通过；Ubuntu 22.04：Rust 单元测试 30/30、交叉集成测试 2/2，通过。Run: https://github.com/chase920/batch-crypto-tool/actions/runs/50197404412
 - manylinux2014 / glibc 2.17：核心库 Release 构建、glibc 符号上限检查、输出验证和制品上传全部通过。Run: https://github.com/chase920/batch-crypto-tool/actions/runs/50197404552
