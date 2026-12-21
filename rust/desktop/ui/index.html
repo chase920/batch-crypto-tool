@@ -44,8 +44,8 @@
         </div>
       </div>
       <div id="dest-wrap" hidden>
-        <label for="destinations">解密目标路径（按扫描顺序逐行填写）</label>
-        <textarea id="destinations" rows="3" placeholder="每个加密文件对应一个输出路径"></textarea>
+        <label for="destinations">自定义解密目标路径（可留空，自动生成 .decrypted 文件）</label>
+        <textarea id="destinations" rows="3" placeholder="每行对应一个加密文件；留空则自动生成新文件名"></textarea>
       </div>
       <p class="hint">加密文件将生成新的密文文件，不覆盖原件。解密必须提供目标路径；已有目标文件不会被覆盖。</p>
       <div class="actions">
