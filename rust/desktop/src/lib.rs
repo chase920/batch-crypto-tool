@@ -97,6 +97,25 @@ struct CompletionEvent {
     failures: Vec<String>,
 }
 
+fn default_decryption_destination(source: &std::path::Path) -> PathBuf {
+    let name = source.file_name().unwrap_or_default().to_string_lossy();
+    let base = if name.to_ascii_lowercase().ends_with(".protected.pdf") {
+        name[..name.len() - ".protected.pdf".len()].to_string() + ".pdf"
+    } else if name.to_ascii_lowercase().ends_with(".enc") {
+        name[..name.len() - 4].to_string()
+    } else if name.to_ascii_lowercase().ends_with(".zip") {
+        name[..name.len() - 4].to_string()
+    } else {
+        format!("{name}.decrypted")
+    };
+    let base_path = PathBuf::from(base);
+    let file_stem = base_path.file_stem().unwrap_or_default().to_string_lossy();
+    match base_path.extension().and_then(|value| value.to_str()) {
+        Some(extension) => source.with_file_name(format!("{file_stem}.decrypted.{extension}")),
+        None => source.with_file_name(format!("{file_stem}.decrypted")),
+    }
+}
+
 fn scan_response(report: scan::ScanReport) -> ScanResponse {
     let entries = report.entries.iter().map(|entry| ScanEntryDto {
         path: entry.path.display().to_string(),
@@ -192,10 +211,8 @@ fn start_batch(
             for entry in report.entries {
                 if let scan::ScanKind::Encrypted(_) = entry.kind {
                     let destination = destinations.get(items.len()).filter(|value| !value.trim().is_empty())
-                        .map(PathBuf::from);
-                    if destination.is_none() {
-                        return Err(format!("请为待解密文件提供目标路径：{}", entry.path.display()));
-                    }
+                        .map(PathBuf::from)
+                        .or_else(|| Some(default_decryption_destination(&entry.path)));
                     items.push(batch::BatchItem { source: entry.path, destination, content: None });
                 }
             }
