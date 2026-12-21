@@ -258,7 +258,7 @@ fn start_batch(
     let app_for_task = app.clone();
     let cancellations_for_task = state.cancellations.clone();
     let job_for_task = job_id.clone();
-    let password = request.password;
+    let password = zeroize::Zeroizing::new(request.password);
     tauri::async_runtime::spawn_blocking(move || {
         let progress_app = app_for_task.clone();
         let progress_job = job_for_task.clone();
