@@ -255,8 +255,8 @@ fn start_batch(
         }
     };
 
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|error| error.to_string())?.as_millis();
-    let job_id = format!("job-{}-{}", now, NEXT_JOB_ID.fetch_add(1, Ordering::Relaxed));
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|error| error.to_string())?.as_nanos();
+    let job_id = format!("job-{}-{}-{}", now, std::process::id(), NEXT_JOB_ID.fetch_add(1, Ordering::Relaxed));
     let cancel = Arc::new(AtomicBool::new(false));
     append_journal(&app, &job_id, &serde_json::json!({
         "event": "started",
@@ -267,7 +267,7 @@ fn start_batch(
         "recursive": saved_recursive,
         "confirmUnrecognized": saved_confirm,
         "total": items.len(),
-        "timestampMs": now
+        "timestampNs": now
     }))?;
     state.cancellations.lock().map_err(|_| "任务状态锁不可用".to_string())?
         .insert(job_id.clone(), cancel.clone());
