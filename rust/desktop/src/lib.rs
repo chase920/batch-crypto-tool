@@ -107,6 +107,14 @@ struct CompletionEvent {
     failures: Vec<String>,
 }
 
+fn request_cancel_all(state: &AppState) {
+    if let Ok(jobs) = state.cancellations.lock() {
+        for cancel in jobs.values() {
+            cancel.store(true, Ordering::Release);
+        }
+    }
+}
+
 fn default_decryption_destination(source: &std::path::Path) -> PathBuf {
     let name = source.file_name().unwrap_or(std::ffi::OsStr::new("file")).to_string_lossy();
     let base = if name.to_ascii_lowercase().ends_with(".protected.pdf") {
@@ -463,6 +471,11 @@ pub fn run() {
             resume_pending_job,
             read_job_history
         ])
+        .on_window_event(|window, event| {
+            if matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
+                request_cancel_all(&window.state::<AppState>());
+            }
+        })
         .run(tauri::generate_context!())
         .expect("启动批量加解密桌面应用失败");
 }
@@ -470,6 +483,20 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn close_request_cancels_all_active_batch_jobs_cooperatively() {
+        let state = AppState::default();
+        let first = Arc::new(AtomicBool::new(false));
+        let second = Arc::new(AtomicBool::new(false));
+        state.cancellations.lock().unwrap().insert("one".into(), first.clone());
+        state.cancellations.lock().unwrap().insert("two".into(), second.clone());
+
+        request_cancel_all(&state);
+
+        assert!(first.load(Ordering::Acquire));
+        assert!(second.load(Ordering::Acquire));
+    }
 
     #[test]
     fn default_decryption_paths_keep_format_extensions_and_avoid_originals() {
