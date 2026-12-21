@@ -35,6 +35,45 @@ el("choose-folders").addEventListener("click", async () => {
     addSelectedPaths(selected);
   } catch (e) { show("scan-result", String(e), "error"); }
 });
+
+async function refreshPendingJobs() {
+  const host = el("pending-jobs");
+  host.replaceChildren();
+  try {
+    const jobs = await invoke("list_pending_jobs");
+    if (!jobs.length) {
+      host.textContent = "没有需要恢复的任务。";
+      return;
+    }
+    for (const job of jobs) {
+      const row = document.createElement("div");
+      row.className = "pending-row";
+      const summary = document.createElement("span");
+      summary.textContent = `${job.action === "encrypt" ? "加密" : "解密"} · ${job.paths.length} 个输入 · ${job.jobId}`;
+      const button = document.createElement("button");
+      button.className = "secondary";
+      button.textContent = "重新执行";
+      button.addEventListener("click", async () => {
+        try {
+          const password = el("password").value;
+          if (!password) throw new Error("请先重新输入任务密码；密码不会保存在本地日志中");
+          const newJob = await invoke("resume_pending_job", { jobId: job.jobId, password });
+          activeJob = newJob;
+          el("job-id").textContent = "恢复任务编号：" + newJob;
+          el("cancel").disabled = false;
+          el("progress-label").textContent = "已恢复任务，正在重新扫描并执行";
+          show("task-result", "任务已恢复。为避免保存密码，恢复时需要重新输入密码；已存在的输出文件仍会受到覆盖保护。");
+          await refreshPendingJobs();
+        } catch (e) { show("task-result", String(e), "error"); }
+      });
+      row.append(summary, button);
+      host.append(row);
+    }
+  } catch (e) {
+    host.textContent = "读取任务队列失败：" + String(e);
+  }
+}
+el("refresh-pending").addEventListener("click", refreshPendingJobs);
 function renderScan(data) {
   scannedEncrypted = data.entries.filter(e => e.status.startsWith("已加密")).map(e => e.path);
   const lines = [
@@ -121,3 +160,4 @@ listen("batch-completed", async ({ payload }) => {
     el("journal").textContent = log;
   } catch (e) { el("journal").textContent = String(e); }
 });
+\nrefreshPendingJobs();\n
