@@ -27,7 +27,7 @@
 | Rust 2021 | 新加密核心、容器解析、文件 I/O、扫描、批量任务 | 优先安全 Rust；明确所有权、错误边界和文件副作用 |
 | TypeScript / JavaScript | 前端交互、任务状态与结果呈现 | 不在前端重复实现安全决策；以后端返回状态为准 |
 | HTML / CSS | Web UI | 保持可访问性、加载反馈和错误提示 |
-| Tauri 2（目标架构） | 桌面窗口、文件选择、命令桥接和打包 | 最小权限；命令参数必须在 Rust 侧重新校验 |
+| Tauri 2（已建立桌面壳，待平台验收） | `rust/desktop` 桌面窗口、文件选择、命令桥接、批量任务和打包 | 最小权限；命令参数必须在 Rust 侧重新校验；UOS WebKitGTK/实机仍待验证 |
 | TOML | Cargo 项目和依赖配置 | 锁定关键依赖版本；评估 MSRV 和跨平台支持 |
 | YAML | GitHub Actions | CI 必须真实执行，不能只看 workflow 创建成功 |
 | JSON | Tauri 配置、结构化数据/权限配置 | 不把不可信前端输入直接当作可信路径或权限 |
@@ -46,12 +46,12 @@
 - `rust/src/scan.rs`：目录/路径扫描和容器识别。
 - `rust/src/batch.rs`：批量任务、预览、进度回调和协作式取消。
 - `rust/tests/`：Rust 集成测试。
-- `rust/scripts/cross_language_compat.py`：Python ↔ Rust 兼容性测试。
+- `rust/desktop/Cargo.toml`、`rust/desktop/src/`：Tauri 2 桌面 crate、命令桥接和本地 JSONL 任务日志。\n- `rust/desktop/ui/`：中文桌面 UI、原生文件/目录选择、进度/取消及任务恢复交互。\n- `rust/desktop/capabilities/default.json`：Tauri 最小权限 capability。\n- `rust/scripts/cross_language_compat.py`：Python ↔ Rust 兼容性测试。
 - `.github/workflows/`：Windows/Linux、UOS ABI 基线等自动化工作流。
 - `RUST_PORTING_MATRIX.md`：Python 功能到 Rust 的迁移追踪。
 - `RUST_REWRITE_PLAN.md`：迁移路线和发布门槛。
 
-> 注意：以上是当前分支已观察到的布局。Tauri 桌面壳尚未完成，未来增加 `src-tauri` 等目录时应同步更新。
+> 注意：Tauri 2 桌面壳已在 `rust/desktop` 建立；Windows/Linux CI 编译和 UI 实机操作尚待验收，UOS GTK/WebKitGTK 与 DEB 安装运行仍未验证。
 
 ## 2. Rust 必须掌握的语言机制
 
