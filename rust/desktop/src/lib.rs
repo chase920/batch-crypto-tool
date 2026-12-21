@@ -108,7 +108,7 @@ struct CompletionEvent {
 }
 
 fn default_decryption_destination(source: &std::path::Path) -> PathBuf {
-    let name = source.file_name().unwrap_or_else(|| std::ffi::OsStr::new("file")).to_string_lossy();
+    let name = source.file_name().unwrap_or(std::ffi::OsStr::new("file")).to_string_lossy();
     let base = if name.to_ascii_lowercase().ends_with(".protected.pdf") {
         name[..name.len() - ".protected.pdf".len()].to_string() + ".pdf"
     } else if name.to_ascii_lowercase().ends_with(".enc") {
@@ -119,7 +119,7 @@ fn default_decryption_destination(source: &std::path::Path) -> PathBuf {
         format!("{name}.decrypted")
     };
     let base_path = PathBuf::from(base);
-    let file_stem = base_path.file_stem().unwrap_or_else(|| std::ffi::OsStr::new("file")).to_string_lossy();
+    let file_stem = base_path.file_stem().unwrap_or(std::ffi::OsStr::new("file")).to_string_lossy();
     match base_path.extension().and_then(|value| value.to_str()) {
         Some(extension) => source.with_file_name(format!("{file_stem}.decrypted.{extension}")),
         None => source.with_file_name(format!("{file_stem}.decrypted")),
@@ -155,7 +155,7 @@ fn append_journal(app: &AppHandle, job_id: &str, record: &impl Serialize) -> Res
     fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     let mut file = OpenOptions::new().create(true).append(true).read(true).open(path)
         .map_err(|error| error.to_string())?;
-    if file.metadata().map_err(|error| error.to_string())?.len() > 0 {
+    if file.metadata().map_err(|error| error.to_string())?.len() != 0 {
         file.seek(SeekFrom::End(-1)).map_err(|error| error.to_string())?;
         let mut last = [0_u8; 1];
         file.read_exact(&mut last).map_err(|error| error.to_string())?;
@@ -174,7 +174,10 @@ async fn scan_files(request: ScanRequest) -> Result<ScanResponse, String> {
         return Err("请至少输入一个文件或目录路径".into());
     }
     let roots: Vec<PathBuf> = request.paths.into_iter().map(PathBuf::from).collect();
-    Ok(scan_response(scan::scan_paths(&roots, request.recursive)))
+    let recursive = request.recursive;
+    tauri::async_runtime::spawn_blocking(move || scan_response(scan::scan_paths(&roots, recursive)))
+        .await
+        .map_err(|error| format!("扫描任务执行失败：{error}"))
 }
 
 #[tauri::command]
@@ -183,14 +186,20 @@ async fn preview_encryption(request: PreviewRequest) -> Result<PreviewResponse, 
         return Err("请至少输入一个文件或目录路径".into());
     }
     let roots: Vec<PathBuf> = request.paths.into_iter().map(PathBuf::from).collect();
-    let report = scan::scan_paths(&roots, request.recursive);
-    let preview = batch::preview_encrypt(&report, request.confirm_unrecognized);
-    Ok(PreviewResponse {
-        ready: preview.items.iter().map(|item| item.source.display().to_string()).collect(),
-        already_encrypted: preview.already_encrypted.iter().map(|path| path.display().to_string()).collect(),
-        awaiting_confirmation: preview.awaiting_confirmation.iter().map(|path| path.display().to_string()).collect(),
-        issues: preview.issues.iter().map(|issue| format!("{}：{}", issue.path.display(), issue.error)).collect(),
+    let recursive = request.recursive;
+    let confirm_unrecognized = request.confirm_unrecognized;
+    let _task = tauri::async_runtime::spawn_blocking(move || {
+        let report = scan::scan_paths(&roots, recursive);
+        let preview = batch::preview_encrypt(&report, confirm_unrecognized);
+        PreviewResponse {
+            ready: preview.items.iter().map(|item| item.source.display().to_string()).collect(),
+            already_encrypted: preview.already_encrypted.iter().map(|path| path.display().to_string()).collect(),
+            awaiting_confirmation: preview.awaiting_confirmation.iter().map(|path| path.display().to_string()).collect(),
+            issues: preview.issues.iter().map(|issue| format!("{}：{}", issue.path.display(), issue.error)).collect(),
+        }
     })
+    .await
+    .map_err(|error| format!("预览任务执行失败：{error}"))
 }
 
 #[tauri::command]
@@ -348,7 +357,7 @@ fn list_pending_jobs(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<P
         let mut lines = contents.lines();
         let Some(first) = lines.next() else { continue };
         let first: serde_json::Value = serde_json::from_str(first).map_err(|error| error.to_string())?;
-        let last: Option<serde_json::Value> = contents.lines().last().and_then(|line| serde_json::from_str(line).ok());
+        let last: Option<serde_json::Value> = contents.lines().next_back().and_then(|line| serde_json::from_str(line).ok());
         if first.get("event").and_then(|value| value.as_str()) != Some("started")
             || last.as_ref().and_then(|value| value.get("event")).and_then(|value| value.as_str()) == Some("completed")
             || last.as_ref().and_then(|value| value.get("event")).and_then(|value| value.as_str()) == Some("resumed") {
