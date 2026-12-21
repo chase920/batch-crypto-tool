@@ -174,11 +174,6 @@ async fn preview_encryption(request: PreviewRequest) -> Result<PreviewResponse, 
     if request.paths.is_empty() {
         return Err("请至少输入一个文件或目录路径".into());
     }
-    let saved_paths = request.paths.clone();
-    let saved_destinations = request.destinations.clone();
-    let saved_action = request.action.clone();
-    let saved_recursive = request.recursive;
-    let saved_confirm = request.confirm_unrecognized;
     let roots: Vec<PathBuf> = request.paths.into_iter().map(PathBuf::from).collect();
     let report = scan::scan_paths(&roots, request.recursive);
     let preview = batch::preview_encrypt(&report, request.confirm_unrecognized);
