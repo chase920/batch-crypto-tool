@@ -73,7 +73,7 @@ struct BatchRequest {
     password: String,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ProgressEvent {
     job_id: String,
@@ -83,7 +83,7 @@ struct ProgressEvent {
     succeeded: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct CompletionEvent {
     job_id: String,
@@ -151,7 +151,7 @@ fn append_journal(app: &AppHandle, job_id: &str, record: &impl Serialize) -> Res
 }
 
 #[tauri::command]
-fn scan_files(request: ScanRequest) -> Result<ScanResponse, String> {
+async fn scan_files(request: ScanRequest) -> Result<ScanResponse, String> {
     if request.paths.is_empty() {
         return Err("请至少输入一个文件或目录路径".into());
     }
@@ -160,7 +160,7 @@ fn scan_files(request: ScanRequest) -> Result<ScanResponse, String> {
 }
 
 #[tauri::command]
-fn preview_encryption(request: PreviewRequest) -> Result<PreviewResponse, String> {
+async fn preview_encryption(request: PreviewRequest) -> Result<PreviewResponse, String> {
     if request.paths.is_empty() {
         return Err("请至少输入一个文件或目录路径".into());
     }
