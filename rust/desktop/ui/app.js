@@ -1,5 +1,6 @@
 const invoke = window.__TAURI__.core.invoke;
 const listen = window.__TAURI__.event.listen;
+const openDialog = window.__TAURI__.dialog.open;
 const el = (id) => document.getElementById(id);
 let activeJob = null;
 let scannedEncrypted = [];
@@ -15,6 +16,25 @@ function show(id, message, type = "") {
 function requestBase() {
   return { paths: pathsFrom("paths"), recursive: el("recursive").checked };
 }
+function addSelectedPaths(selected) {
+  if (!selected) return;
+  const values = Array.isArray(selected) ? selected : [selected];
+  const existing = new Set(pathsFrom("paths"));
+  for (const value of values) existing.add(value);
+  el("paths").value = [...existing].join("\\n");
+}
+el("choose-files").addEventListener("click", async () => {
+  try {
+    const selected = await openDialog({ multiple: true, directory: false, title: "选择待处理文件" });
+    addSelectedPaths(selected);
+  } catch (e) { show("scan-result", String(e), "error"); }
+});
+el("choose-folders").addEventListener("click", async () => {
+  try {
+    const selected = await openDialog({ multiple: true, directory: true, title: "选择待扫描文件夹" });
+    addSelectedPaths(selected);
+  } catch (e) { show("scan-result", String(e), "error"); }
+});
 function renderScan(data) {
   scannedEncrypted = data.entries.filter(e => e.status.startsWith("已加密")).map(e => e.path);
   const lines = [
