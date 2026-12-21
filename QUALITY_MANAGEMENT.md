@@ -71,13 +71,20 @@ Rust 工作区至少执行：
 
 ```bash
 cargo fmt --manifest-path rust/Cargo.toml -- --check
+cargo fmt --manifest-path rust/desktop/Cargo.toml -- --check
 cargo check --manifest-path rust/Cargo.toml
+cargo check --manifest-path rust/desktop/Cargo.toml
 cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
+cargo clippy --manifest-path rust/desktop/Cargo.toml --all-targets -- -D warnings
 cargo test --manifest-path rust/Cargo.toml
+cargo test --manifest-path rust/desktop/Cargo.toml
 python rust/scripts/cross_language_compat.py
+node --check rust/desktop/ui/app.js
+python -m json.tool rust/desktop/tauri.conf.json > /dev/null
+python -m json.tool rust/desktop/capabilities/default.json > /dev/null
 ```
 
-当前 `web/` 为原生 JavaScript/CSS/HTML，仓库没有 `package.json`、TypeScript 或 Vite 构建配置，因此 CI 对 `web/app.js` 执行 Node.js 语法检查；未来引入 TypeScript/Vite 后，必须新增类型检查、生产构建和 lint 门禁；如修改打包/工作流，必须验证 YAML、脚本语法、产物路径和失败传播。不得因为本地缺少平台环境就跳过云端平台验证。
+当前 `web/` 和 `rust/desktop/ui/` 均为原生 JavaScript/CSS/HTML，仓库没有 `package.json`、TypeScript 或 Vite 构建配置，因此 CI 对两处 JS 执行 Node.js 语法检查；未来引入 TypeScript/Vite 后，必须新增类型检查、生产构建和 lint 门禁；如修改打包/工作流，必须验证 YAML、脚本语法、产物路径和失败传播。不得因为本地缺少平台环境就跳过云端平台验证。
 
 ### 3.4 PR / 代码审查
 
