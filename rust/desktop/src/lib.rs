@@ -1,0 +1,306 @@
+//! Tauri command bridge and durable batch-job journal for the desktop UI.
+use batch_crypto_tool::{batch, scan};
+use serde::Serialize;
+use std::{
+    fs::{self, OpenOptions},
+    io::Write,
+    path::PathBuf,
+    sync::{
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        Arc, Mutex,
+    },
+    time::{SystemTime, UNIX_EPOCH},
+};
+use tauri::{AppHandle, Emitter, Manager, State};
+
+static NEXT_JOB_ID: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Default)]
+struct AppState {
+    cancellations: Arc<Mutex<std::collections::HashMap<String, Arc<AtomicBool>>>>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ScanRequest {
+    paths: Vec<String>,
+    recursive: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ScanEntryDto {
+    path: String,
+    status: String,
+    content_type: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ScanResponse {
+    entries: Vec<ScanEntryDto>,
+    issues: Vec<String>,
+    skipped_symlinks: usize,
+    encrypted_count: usize,
+    unrecognized_count: usize,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PreviewRequest {
+    paths: Vec<String>,
+    recursive: bool,
+    confirm_unrecognized: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PreviewResponse {
+    ready: Vec<String>,
+    already_encrypted: Vec<String>,
+    awaiting_confirmation: Vec<String>,
+    issues: Vec<String>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BatchRequest {
+    action: String,
+    paths: Vec<String>,
+    destinations: Option<Vec<String>>,
+    recursive: bool,
+    confirm_unrecognized: bool,
+    password: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProgressEvent {
+    job_id: String,
+    current: usize,
+    total: usize,
+    source: String,
+    succeeded: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CompletionEvent {
+    job_id: String,
+    total: usize,
+    completed: usize,
+    succeeded: usize,
+    failed: usize,
+    pending: usize,
+    cancelled: bool,
+    successes: Vec<String>,
+    failures: Vec<String>,
+}
+
+fn scan_response(report: scan::ScanReport) -> ScanResponse {
+    let entries = report.entries.iter().map(|entry| ScanEntryDto {
+        path: entry.path.display().to_string(),
+        status: match &entry.kind {
+            scan::ScanKind::Encrypted(kind) => format!("已加密：{kind:?}"),
+            scan::ScanKind::NotOurContainer => "未识别，需确认".to_string(),
+        },
+        content_type: entry.content.map(|kind| format!("{kind:?}")),
+    }).collect();
+    ScanResponse {
+        entries,
+        issues: report.issues.iter().map(|issue| format!("{}：{}", issue.path.display(), issue.error)).collect(),
+        skipped_symlinks: report.skipped_symlinks,
+        encrypted_count: report.encrypted_count(),
+        unrecognized_count: report.unrecognized_count(),
+    }
+}
+
+fn journal_path(app: &AppHandle, job_id: &str) -> Result<PathBuf, String> {
+    let root = app.path().app_data_dir().map_err(|error| error.to_string())?;
+    Ok(root.join("jobs").join(format!("{job_id}.jsonl")))
+}
+
+fn append_journal(app: &AppHandle, job_id: &str, record: &impl Serialize) -> Result<(), String> {
+    let path = journal_path(app, job_id)?;
+    let parent = path.parent().ok_or_else(|| "任务日志目录无效".to_string())?;
+    fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    let mut file = OpenOptions::new().create(true).append(true).open(path)
+        .map_err(|error| error.to_string())?;
+    serde_json::to_writer(&mut file, record).map_err(|error| error.to_string())?;
+    file.write_all(b"\n").map_err(|error| error.to_string())?;
+    file.sync_data().map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn scan_files(request: ScanRequest) -> Result<ScanResponse, String> {
+    if request.paths.is_empty() {
+        return Err("请至少输入一个文件或目录路径".into());
+    }
+    let roots: Vec<PathBuf> = request.paths.into_iter().map(PathBuf::from).collect();
+    Ok(scan_response(scan::scan_paths(&roots, request.recursive)))
+}
+
+#[tauri::command]
+fn preview_encryption(request: PreviewRequest) -> Result<PreviewResponse, String> {
+    if request.paths.is_empty() {
+        return Err("请至少输入一个文件或目录路径".into());
+    }
+    let roots: Vec<PathBuf> = request.paths.into_iter().map(PathBuf::from).collect();
+    let report = scan::scan_paths(&roots, request.recursive);
+    let preview = batch::preview_encrypt(&report, request.confirm_unrecognized);
+    Ok(PreviewResponse {
+        ready: preview.items.iter().map(|item| item.source.display().to_string()).collect(),
+        already_encrypted: preview.already_encrypted.iter().map(|path| path.display().to_string()).collect(),
+        awaiting_confirmation: preview.awaiting_confirmation.iter().map(|path| path.display().to_string()).collect(),
+        issues: preview.issues.iter().map(|issue| format!("{}：{}", issue.path.display(), issue.error)).collect(),
+    })
+}
+
+#[tauri::command]
+fn start_batch(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: BatchRequest,
+) -> Result<String, String> {
+    if request.password.is_empty() {
+        return Err("密码不能为空".into());
+    }
+    if request.paths.is_empty() {
+        return Err("请至少选择一个文件或目录".into());
+    }
+    let action = match request.action.as_str() {
+        "encrypt" => batch::BatchAction::Encrypt,
+        "decrypt" => batch::BatchAction::Decrypt,
+        _ => return Err("不支持的批量任务类型".into()),
+    };
+    let roots: Vec<PathBuf> = request.paths.into_iter().map(PathBuf::from).collect();
+    let report = scan::scan_paths(&roots, request.recursive);
+    let items = match action {
+        batch::BatchAction::Encrypt => {
+            let preview = batch::preview_encrypt(&report, request.confirm_unrecognized);
+            if !preview.awaiting_confirmation.is_empty() {
+                return Err(format!("有 {} 个未识别文件尚未确认；勾选确认后再执行", preview.awaiting_confirmation.len()));
+            }
+            if preview.items.is_empty() {
+                return Err("没有可加密的文件；已加密文件会自动跳过".into());
+            }
+            preview.items
+        }
+        batch::BatchAction::Decrypt => {
+            let destinations = request.destinations.unwrap_or_default();
+            let mut items = Vec::new();
+            for entry in report.entries {
+                if let scan::ScanKind::Encrypted(_) = entry.kind {
+                    let destination = destinations.get(items.len()).filter(|value| !value.trim().is_empty())
+                        .map(PathBuf::from);
+                    if destination.is_none() {
+                        return Err(format!("请为待解密文件提供目标路径：{}", entry.path.display()));
+                    }
+                    items.push(batch::BatchItem { source: entry.path, destination, content: None });
+                }
+            }
+            if items.is_empty() {
+                return Err("没有发现本工具支持的加密文件".into());
+            }
+            items
+        }
+    };
+
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|error| error.to_string())?.as_millis();
+    let job_id = format!("job-{}-{}", now, NEXT_JOB_ID.fetch_add(1, Ordering::Relaxed));
+    let cancel = Arc::new(AtomicBool::new(false));
+    state.cancellations.lock().map_err(|_| "任务状态锁不可用".to_string())?
+        .insert(job_id.clone(), cancel.clone());
+    append_journal(&app, &job_id, &serde_json::json!({
+        "event": "started",
+        "jobId": job_id,
+        "action": request.action,
+        "total": items.len(),
+        "timestampMs": now
+    }))?;
+
+    let app_for_task = app.clone();
+    let cancellations_for_task = state.cancellations.clone();
+    let job_for_task = job_id.clone();
+    let password = request.password;
+    tauri::async_runtime::spawn_blocking(move || {
+        let progress_app = app_for_task.clone();
+        let progress_job = job_for_task.clone();
+        let report = batch::run_batch_with_cancel(action, &items, &password, &cancel, |current, total, item, succeeded| {
+            let event = ProgressEvent {
+                job_id: progress_job.clone(),
+                current,
+                total,
+                source: item.source.display().to_string(),
+                succeeded,
+            };
+            let _ = append_journal(&progress_app, &progress_job, &serde_json::json!({
+                "event": "progress",
+                "current": current,
+                "total": total,
+                "source": event.source,
+                "succeeded": succeeded
+            }));
+            let _ = progress_app.emit("batch-progress", event);
+        });
+        let completion = CompletionEvent {
+            job_id: job_for_task.clone(),
+            total: report.total,
+            completed: report.completed,
+            succeeded: report.succeeded(),
+            failed: report.failed(),
+            pending: report.pending(),
+            cancelled: report.cancelled,
+            successes: report.successes.iter().map(|item| format!("{} → {}", item.source.display(), item.destination.display())).collect(),
+            failures: report.failures.iter().map(|item| format!("{}：{}", item.source.display(), item.error)).collect(),
+        };
+        let _ = append_journal(&app_for_task, &job_for_task, &serde_json::json!({
+            "event": "completed",
+            "total": completion.total,
+            "completed": completion.completed,
+            "succeeded": completion.succeeded,
+            "failed": completion.failed,
+            "pending": completion.pending,
+            "cancelled": completion.cancelled,
+            "successes": completion.successes,
+            "failures": completion.failures
+        }));
+        let _ = app_for_task.emit("batch-completed", completion);
+        if let Ok(mut jobs) = cancellations_for_task.lock() {
+            jobs.remove(&job_for_task);
+        }
+    });
+    Ok(job_id)
+}
+
+#[tauri::command]
+fn cancel_batch(state: State<'_, AppState>, job_id: String) -> Result<(), String> {
+    let jobs = state.cancellations.lock().map_err(|_| "任务状态锁不可用".to_string())?;
+    let cancel = jobs.get(&job_id).ok_or_else(|| "任务不存在或已经结束".to_string())?;
+    cancel.store(true, Ordering::Release);
+    Ok(())
+}
+
+#[tauri::command]
+fn read_job_history(app: AppHandle, job_id: String) -> Result<String, String> {
+    if !job_id.starts_with("job-") || job_id.contains('/') || job_id.contains('\\') {
+        return Err("任务编号无效".into());
+    }
+    let path = journal_path(&app, &job_id)?;
+    fs::read_to_string(path).map_err(|error| error.to_string())
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(AppState::default())
+        .invoke_handler(tauri::generate_handler![
+            scan_files,
+            preview_encryption,
+            start_batch,
+            cancel_batch,
+            read_job_history
+        ])
+        .run(tauri::generate_context!())
+        .expect("启动批量加解密桌面应用失败");
+}
