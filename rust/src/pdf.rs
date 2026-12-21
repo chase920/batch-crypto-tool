@@ -67,9 +67,9 @@ pub fn encrypt_to_new(
     pdf_encrypt::encrypt_pdf(source, &staged, password)
         .context("PDF AES-256 加密失败")?;
 
-    let verified = Document::load_with_password(&staged, password)
+    Document::load_with_password(&staged, password)
         .context("PDF 加密后无法使用指定密码重新打开，拒绝发布")?;
-    if !verified.is_encrypted() {
+    if !is_encrypted(&staged)? {
         bail!("PDF 加密校验失败：输出缺少加密字典");
     }
 
