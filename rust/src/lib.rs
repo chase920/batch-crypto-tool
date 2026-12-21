@@ -9,6 +9,7 @@ pub mod csv_tsv;
 pub mod content_probe;
 pub mod file_dispatch;
 pub mod scan;
+pub mod pdf;
 
 use sha2::{Digest, Sha256};
 use std::io::{self, Read};
