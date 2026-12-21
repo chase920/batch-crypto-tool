@@ -24,7 +24,7 @@
 
 - 批量任务执行器（`batch`）：按输入顺序执行加密/解密，单文件失败不阻断后续任务，提供逐项完成回调与成功/失败汇总；新增 AtomicBool 协作式取消，调用方可从其他线程请求取消，执行器在当前文件操作完成后停止启动后续文件，并通过报告给出已完成与待处理数量；源文件保留，输出仍走安全原子写入。核心执行器仍按顺序同步处理单文件，不会强制中断正在运行的单文件加解密操作；桌面层已通过独立阻塞线程执行任务，并在本地 JSONL 日志中持久化任务定义、进度和结果。
 
-## Tauri 2 桌面业务闭环（已提交，待 CI/实机验收）\n\n新增独立桌面 crate：`rust/desktop/`，不改变 Rust 核心库的依赖边界。提供原生文件/文件夹选择、递归扫描、加密预览和未识别文件显式确认、加密/解密任务启动、逐项进度事件、协作式取消、结果汇总及本地 JSONL 任务日志。任务定义不保存密码；应用异常退出后可查看未完成任务，重新输入密码后重新执行。恢复是整批重跑而非断点续传，既有输出仍按 no-clobber 规则拒绝覆盖，用户需根据失败报告处理已完成项目。\n\n构建入口：`cargo run --manifest-path rust/desktop/Cargo.toml`。Linux 桌面构建依赖 GTK 3、WebKitGTK 4.1、librsvg、libxdo 等系统开发包。`.github/workflows/rust-rewrite-check.yml` 已加入 Windows 2022/Ubuntu 22.04 桌面 crate 编译与测试，以及 UI JavaScript/配置检查；当前 GitHub 连接尚未触发本轮新 SHA 的 Actions，因此不能将其标记为通过。\n\n## UOS 20 兼容性目标
+## Tauri 2 桌面业务闭环（已提交，待 CI/实机验收）\n\n新增独立桌面 crate：`rust/desktop/`，不改变 Rust 核心库的依赖边界。提供原生文件/文件夹选择、递归扫描、加密预览和未识别文件显式确认、加密/解密任务启动、逐项进度事件、协作式取消、结果汇总及本地 JSONL 任务日志。关闭窗口时先阻止立即退出、请求所有批量任务在当前文件结束后取消，并等待最多 30 秒后关闭；任务定义不保存密码，异常退出后可查看未完成任务，重新输入密码后重新执行。恢复是整批重跑而非断点续传，既有输出仍按 no-clobber 规则拒绝覆盖，用户需根据失败报告处理已完成项目。\n\n构建入口：`cargo run --manifest-path rust/desktop/Cargo.toml`。Linux 桌面构建依赖 GTK 3、WebKitGTK 4.1、librsvg、libxdo 等系统开发包。`.github/workflows/rust-rewrite-check.yml` 已加入 Windows 2022/Ubuntu 22.04 桌面 crate 编译与测试，以及 UI JavaScript/配置检查；当前 GitHub 连接尚未触发本轮新 SHA 的 Actions，因此不能将其标记为通过。\n\n## UOS 20 兼容性目标
 
 目标实机：统信桌面操作系统 UOS 20 专业版 1032、x86_64、Linux 4.19.0-amd64-desktop、兆芯 KaiXian KX-U6780A 2.7GHz、16GB RAM。
 
