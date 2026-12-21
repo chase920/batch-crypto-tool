@@ -429,3 +429,36 @@
 8. 每次新增格式支持，记录真实样本来源、外部工具互操作性、边界测试及不支持条件。
 9. 每次安全相关变更，记录威胁模型、保证范围和剩余风险。
 10. 文档与代码同 PR/同一研发任务更新；若因紧急修复暂时无法同步，必须在该轮结束前补齐。
+
+
+### 2026-12-21：启动 P0/P1 集中攻坚，提交 PDF 原生 AES-256 适配首版
+
+**本轮起始检查**
+- 确认维护分支为 `rust-tauri-rewrite-v2`；未在 `main`、Python 保底分支或 PR #3（该 PR 是独立 Windows/UOS 启动修复分支）上修改代码。
+- 当前迁移矩阵确认：扫描/预览/批量执行器已有 Rust API，但没有 Tauri 命令桥接、任务 UI 或持久化队列；PDF 原生加密此前未实现。
+- 复核历史 SHA `9b123cdb` 的 Actions：Windows 2022 与 Ubuntu 22.04 均因 rustfmt 检查失败而跳过 cargo check、Clippy 和测试；前端/Python 静态检查成功；同 SHA 的 UOS glibc 2.17 基线成功。该证据不覆盖本轮新提交。
+- 仓库现有工作流只有 push / pull_request / workflow_dispatch 触发器；当前 GitHub 连接器未提供 workflow_dispatch 动作。通过连接器 API 写入的提交没有返回对应 Actions run，因此本轮新增代码目前标记为“待 CI 验证”，不将其表述为通过。
+
+**P1 PDF 代码变更**
+- 固定新增依赖 `pdf-encrypt = 0.3.1` 和 `lopdf = 0.40.0`，调用成熟 PDF Standard Security Handler 实现，默认采用 PDF 2.0 AES-256。
+- 新增 `rust/src/pdf.rs`：PDF 魔数检查、加密字典识别、加密到新文件、解密到显式目标、输出密码验证、失败关闭和源文件保留。
+- 加密输出使用 `<stem>.protected.pdf`；临时工作区位于目标目录内，完成校验后才通过 no-clobber 安全复制发布。
+- `file_dispatch` 新增 `ContainerKind::Pdf`，PDF 密文按内部加密字典识别，并将 PDF 加密/解密接入批量执行器使用的统一分发入口。
+- 新增测试：AES-256 加密/解密往返、Unicode 密码、源文件保留、错误密码不发布输出、重复加密拦截、目标冲突不覆盖、损坏 PDF 失败关闭及 PDF 分发测试。
+- 更新 `RUST_PORTING_MATRIX.md`、`rust/README.md`，明确 P1 PDF 已提交但尚未通过本轮 CI；明确 P0 Tauri UI 仍未完成。
+
+**相关提交**
+- `daf35675` — pin PDF security handler dependencies
+- `c5794251` — add native PDF AES-256 encryption and verification
+- `8a34ab4d` — expose PDF crypto module
+- `6ab769d7` — route native PDF encryption and decryption
+- `440cc7ea` — cover native PDF dispatch round trip
+- `bc5bb25d` — update P0 batch and P1 PDF migration status
+- `7dae7320` — document native PDF support and P0 UI gap
+
+**验证状态与风险**
+- 新增 PDF 代码尚未在 Windows/Ubuntu/UOS CI 编译或执行；不得标记 P1 已验收。
+- 尚未在 Adobe Acrobat/Reader、Edge、Chrome 或其他主流 PDF 阅读器中验证 AES-256 打开兼容性。
+- PDF 签名、表单、嵌入附件、XFA、增量更新和特殊厂商扩展的保留情况尚未建立样本矩阵。
+- P0 的 Tauri 2 应用壳、命令桥接、前端进度/取消/错误报告及持久化队列尚未实现；本轮尚未达到用户要求的 P0/P1 停止条件。
+- 未发布版本、未创建正式 tag、未合并任何分支。
