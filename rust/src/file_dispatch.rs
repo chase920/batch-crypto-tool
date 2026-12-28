@@ -1,8 +1,14 @@
 //! Content-aware file encryption dispatch.
 //!
-//! CSV/TSV inputs use a byte-preserving WinZip AES-256 wrapper. Other file
-//! types use the BENC1F1E streaming container. Decryption is selected by
-//! container signature, never by a user-controlled filename extension.
+//! Policy:
+//! - Native open-password encryption wherever supported without format conversion
+//!   (currently PDF AES-256 and in-place WinZip AES-256 for `.zip`; OOXML and
+//!   BIFF8 `.xls`/`.xlt`/`.et`/`.ett` land in M2).
+//! - Formats without native passwords (CSV/TSV, plain text, binary assets, etc.)
+//!   are wrapped into WinZip AES-256 `.zip` so users can open them with password
+//!   alone.
+//! - Legacy `BENC1F1E` v1/v2 containers remain strictly read-only for decryption.
+//! - Decryption is selected by container signature, never by filename extension.
 
 use anyhow::{bail, Context, Result};
 use std::fs::File;
@@ -10,7 +16,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use zip::ZipArchive;
 
-use crate::{aes_zip, csv_tsv, legacy_container, pdf};
+use crate::{aes_zip, csv_tsv, pdf};
 
 const BENC_MAGIC: &[u8; 8] = b"BENC1F1E";
 
@@ -21,58 +27,29 @@ pub enum ContainerKind {
     Pdf,
 }
 
-/// Validate the WinZip AES extra field for AES-256 (strength 3).
-/// ZIP extra fields are TLV records; malformed lengths are rejected.
-fn has_winzip_aes256_extra(mut extra: &[u8]) -> bool {
-    while extra.len() >= 4 {
-        let id = u16::from_le_bytes([extra[0], extra[1]]);
-        let size = u16::from_le_bytes([extra[2], extra[3]]) as usize;
-        extra = &extra[4..];
-        if size > extra.len() {
-            return false;
-        }
-        let data = &extra[..size];
-        if id == 0x9901 {
-            return size >= 7 && &data[2..4] == b"AE" && data[4] == 3;
-        }
-        extra = &extra[size..];
-    }
-    false
-}
-
 /// Identify supported encrypted containers from their on-disk signatures.
 pub fn detect_container(path: impl AsRef<Path>) -> Result<ContainerKind> {
-    let mut file = File::open(path.as_ref()).context("无法打开待识别文件")?;
+    let path = path.as_ref();
+    let mut file = File::open(path).context("无法打开待识别文件")?;
     let mut prefix = [0u8; 8];
     let count = file.read(&mut prefix)?;
     if count >= BENC_MAGIC.len() && &prefix == BENC_MAGIC {
         return Ok(ContainerKind::Benc1f1e);
     }
-    if count >= 5 && &prefix[..5] == b"%PDF-" && pdf::is_encrypted(path.as_ref())? {
+    if count >= 5 && &prefix[..5] == b"%PDF-" && pdf::is_encrypted(path)? {
         return Ok(ContainerKind::Pdf);
     }
-    if count >= 4 && &prefix[..2] == b"PK" {
-        // A ZIP signature alone does not mean that the archive is encrypted.
-        // Only our one-entry encrypted ZIP container is accepted here.
-        let zip_file = File::open(path.as_ref()).context("无法重新打开 ZIP 文件")?;
-        if let Ok(mut archive) = ZipArchive::new(zip_file) {
-            if archive.len() == 1 {
-                if let Ok(entry) = archive.by_index_raw(0) {
-                    // The encrypted flag also covers legacy ZipCrypto. WinZip AES
-                    // is identified by the 0x9901 extra field (vendor "AE").
-                    if entry.encrypted() && entry.extra_data().is_some_and(has_winzip_aes256_extra)
-                    {
-                        return Ok(ContainerKind::WinZipAes);
-                    }
-                }
-            }
-        }
+    if count >= 4 && &prefix[..2] == b"PK" && aes_zip::is_winzip_aes_zip(path) {
+        return Ok(ContainerKind::WinZipAes);
     }
     bail!("无法识别的加密容器格式");
 }
 
-/// Encrypt a file using the handler selected by its source extension.
-/// CSV/TSV becomes a sibling .zip; other files become a sibling .enc.
+/// Encrypt a file using the native-first handler selected by its source format.
+/// - `.pdf`: sibling `.protected.pdf` (PDF 2.0 AES-256).
+/// - `.zip`: native in-place WinZip AES-256 (backup -> replace -> verify -> rollback).
+/// - `.csv`/`.tsv`: sibling `.zip` (byte-preserving WinZip AES-256).
+/// - Other formats without native passwords: sibling `<filename>.zip` (WinZip AES-256).
 pub fn encrypt_path(source: impl AsRef<Path>, password: &str) -> Result<PathBuf> {
     let source = source.as_ref();
     let extension = source.extension().and_then(|v| v.to_str()).unwrap_or("");
@@ -84,13 +61,20 @@ pub fn encrypt_path(source: impl AsRef<Path>, password: &str) -> Result<PathBuf>
         pdf::encrypt_to_new(source, &destination, password)?;
         return Ok(destination);
     }
+    if extension.eq_ignore_ascii_case("zip") {
+        aes_zip::encrypt_zip_inplace(source, password)?;
+        return Ok(source.to_path_buf());
+    }
     if extension.eq_ignore_ascii_case("csv") || extension.eq_ignore_ascii_case("tsv") {
         return csv_tsv::encrypt_csv_tsv(source, password);
     }
-    let mut output_name = source.file_name().context("源文件名无效")?.to_os_string();
-    output_name.push(".enc");
-    let destination = source.with_file_name(output_name);
-    legacy_container::encrypt_file(source, &destination, password)?;
+    let file_name = source
+        .file_name()
+        .context("源文件名无效")?
+        .to_string_lossy()
+        .into_owned();
+    let destination = source.with_file_name(format!("{file_name}.zip"));
+    aes_zip::encrypt_single_file(source, &destination, password, &file_name)?;
     Ok(destination)
 }
 
@@ -103,7 +87,9 @@ pub fn decrypt_path(
     let source = source.as_ref();
     let destination = destination.as_ref();
     match detect_container(source)? {
-        ContainerKind::Benc1f1e => legacy_container::decrypt_file(source, destination, password),
+        ContainerKind::Benc1f1e => {
+            crate::legacy_container::decrypt_file(source, destination, password)
+        }
         ContainerKind::Pdf => {
             let extension = destination
                 .extension()
@@ -115,13 +101,35 @@ pub fn decrypt_path(
             pdf::decrypt_to_new(source, destination, password)
         }
         ContainerKind::WinZipAes => {
-            let extension = destination
+            if source == destination {
+                aes_zip::decrypt_zip_inplace(source, password)?;
+                return Ok(destination.metadata()?.len());
+            }
+            let file = File::open(source).context("无法打开 ZIP 文件")?;
+            let mut archive = ZipArchive::new(file).context("不是有效的 ZIP 压缩包")?;
+            if archive.len() != 1 {
+                bail!("多条目加密 ZIP 请指定与源文件相同的路径执行原位解密");
+            }
+            let inner_name = {
+                let raw = archive
+                    .by_index_raw(0)
+                    .context("无法读取加密 ZIP 条目信息")?;
+                aes_zip::decode_entry_name(raw.name_raw())
+            };
+            let inner_ext = Path::new(&inner_name)
                 .extension()
                 .and_then(|v| v.to_str())
                 .unwrap_or("");
-            if !extension.eq_ignore_ascii_case("csv") && !extension.eq_ignore_ascii_case("tsv") {
-                bail!("AES ZIP 单文件容器的解密目标必须是 CSV 或 TSV");
+            if inner_ext.eq_ignore_ascii_case("csv") || inner_ext.eq_ignore_ascii_case("tsv") {
+                let dst_ext = destination
+                    .extension()
+                    .and_then(|v| v.to_str())
+                    .unwrap_or("");
+                if !dst_ext.eq_ignore_ascii_case("csv") && !dst_ext.eq_ignore_ascii_case("tsv") {
+                    bail!("AES ZIP 单文件容器的解密目标必须是 CSV 或 TSV");
+                }
             }
+            drop(archive);
             aes_zip::decrypt_single_file(source, destination, password)
         }
     }
@@ -150,22 +158,68 @@ mod tests {
     }
 
     #[test]
-    fn dispatches_other_files_to_benc_and_rejects_unknown_data() {
+    fn dispatches_other_files_to_aes_zip_and_keeps_legacy_benc_readable() {
         let dir = tempfile::tempdir().unwrap();
         let source = dir.path().join("report.txt");
         fs::write(&source, b"plain text payload\n").unwrap();
         let encrypted = encrypt_path(&source, "dispatch-password").unwrap();
+        assert_eq!(encrypted.file_name().unwrap(), "report.txt.zip");
         assert_eq!(
             detect_container(&encrypted).unwrap(),
+            ContainerKind::WinZipAes
+        );
+        let restored = dir.path().join("restored.txt");
+        decrypt_path(&encrypted, &restored, "dispatch-password").unwrap();
+        assert_eq!(fs::read(restored).unwrap(), fs::read(&source).unwrap());
+
+        // Legacy BENC1F1E remains strictly readable for decryption.
+        let legacy_enc = dir.path().join("old.enc");
+        crate::legacy_container::encrypt_file(&source, &legacy_enc, "old-pass").unwrap();
+        assert_eq!(
+            detect_container(&legacy_enc).unwrap(),
             ContainerKind::Benc1f1e
         );
-        let restored = dir.path().join("restored.pdf");
-        decrypt_path(&encrypted, &restored, "dispatch-password").unwrap();
-        assert_eq!(fs::read(restored).unwrap(), fs::read(source).unwrap());
+        let legacy_out = dir.path().join("old-restored.txt");
+        decrypt_path(&legacy_enc, &legacy_out, "old-pass").unwrap();
+        assert_eq!(fs::read(legacy_out).unwrap(), fs::read(&source).unwrap());
 
         let unknown = dir.path().join("unknown.bin");
         fs::write(&unknown, b"plain bytes").unwrap();
         assert!(detect_container(&unknown).is_err());
+    }
+
+    #[test]
+    fn dispatches_zip_inplace_preserving_filename() {
+        use std::io::Write;
+        use zip::write::SimpleFileOptions;
+
+        let dir = tempfile::tempdir().unwrap();
+        let archive_path = dir.path().join("docs.zip");
+        {
+            let file = File::create(&archive_path).unwrap();
+            let mut w = zip::ZipWriter::new(file);
+            w.start_file("a.txt", SimpleFileOptions::default()).unwrap();
+            w.write_all(b"alpha").unwrap();
+            w.start_file("b.txt", SimpleFileOptions::default()).unwrap();
+            w.write_all(b"beta").unwrap();
+            w.finish().unwrap();
+        }
+        let out = encrypt_path(&archive_path, "zip-inplace-pw").unwrap();
+        assert_eq!(out, archive_path);
+        assert_eq!(
+            detect_container(&archive_path).unwrap(),
+            ContainerKind::WinZipAes
+        );
+        decrypt_path(&archive_path, &archive_path, "zip-inplace-pw").unwrap();
+        assert!(detect_container(&archive_path).is_err());
+        let mut archive = ZipArchive::new(File::open(&archive_path).unwrap()).unwrap();
+        let mut content = String::new();
+        archive
+            .by_name("b.txt")
+            .unwrap()
+            .read_to_string(&mut content)
+            .unwrap();
+        assert_eq!(content, "beta");
     }
 
     #[test]
