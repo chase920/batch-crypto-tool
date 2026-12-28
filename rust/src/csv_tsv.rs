@@ -3,12 +3,16 @@
 //! CSV and TSV are encrypted as WinZip AES-256 single-file containers.
 //! Payload bytes are preserved without decoding, conversion, or normalization.
 
+use crate::aes_zip::{decrypt_single_file, encrypt_single_file};
 use anyhow::{bail, Context, Result};
 use std::path::{Path, PathBuf};
-use crate::aes_zip::{decrypt_single_file, encrypt_single_file};
 
 fn is_csv_tsv(path: &Path) -> bool {
-    match path.extension().and_then(|v| v.to_str()).map(|v| v.to_ascii_lowercase()) {
+    match path
+        .extension()
+        .and_then(|v| v.to_str())
+        .map(|v| v.to_ascii_lowercase())
+    {
         Some(ext) => ext == "csv" || ext == "tsv",
         None => false,
     }
@@ -17,7 +21,9 @@ fn is_csv_tsv(path: &Path) -> bool {
 /// Encrypt to a sibling <filename>.zip, retaining the original source.
 pub fn encrypt_csv_tsv(source: impl AsRef<Path>, password: &str) -> Result<PathBuf> {
     let source = source.as_ref();
-    if !is_csv_tsv(source) { bail!("仅支持 CSV 或 TSV 文件"); }
+    if !is_csv_tsv(source) {
+        bail!("仅支持 CSV 或 TSV 文件");
+    }
     let name = source.file_name().context("源文件名无效")?;
     let entry_name = name.to_str().context("文件名不是有效 UTF-8")?;
     let mut output_name = name.to_os_string();
@@ -28,9 +34,15 @@ pub fn encrypt_csv_tsv(source: impl AsRef<Path>, password: &str) -> Result<PathB
 }
 
 /// Decrypt to an explicit CSV/TSV destination, never overwriting existing files.
-pub fn decrypt_csv_tsv(source: impl AsRef<Path>, destination: impl AsRef<Path>, password: &str) -> Result<u64> {
+pub fn decrypt_csv_tsv(
+    source: impl AsRef<Path>,
+    destination: impl AsRef<Path>,
+    password: &str,
+) -> Result<u64> {
     let destination = destination.as_ref();
-    if !is_csv_tsv(destination) { bail!("解密目标必须使用 .csv 或 .tsv 扩展名"); }
+    if !is_csv_tsv(destination) {
+        bail!("解密目标必须使用 .csv 或 .tsv 扩展名");
+    }
     decrypt_single_file(source, destination, password)
 }
 

@@ -32,13 +32,16 @@ pub fn encrypt_single_file(
 
     write_new_atomically(destination, |output| {
         let mut archive = ZipWriter::new(output);
-        archive.start_file(entry_name, options)
+        archive
+            .start_file(entry_name, options)
             .map_err(std::io::Error::other)?;
         let mut input = File::open(source)?;
         let mut buffer = vec![0u8; COPY_BUFFER];
         loop {
             let count = input.read(&mut buffer)?;
-            if count == 0 { break; }
+            if count == 0 {
+                break;
+            }
             archive.write_all(&buffer[..count])?;
         }
         archive.finish().map_err(std::io::Error::other)?;
@@ -62,10 +65,14 @@ pub fn decrypt_single_file(
         bail!("单文件容器必须且只能包含一个条目");
     }
     write_new_atomically(destination, |output| {
-        let mut entry = archive.by_index_decrypt(0, password.as_bytes())
+        let mut entry = archive
+            .by_index_decrypt(0, password.as_bytes())
             .map_err(std::io::Error::other)?;
         if entry.is_dir() {
-            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "压缩包条目不是普通文件"));
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "压缩包条目不是普通文件",
+            ));
         }
         std::io::copy(&mut entry, output)?;
         Ok(())

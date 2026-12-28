@@ -23,7 +23,8 @@ pub enum ContentKind {
 /// Inspect a file signature and a bounded text prefix without loading the file.
 pub fn probe_content(path: impl AsRef<Path>) -> Result<ContentKind> {
     let path = path.as_ref();
-    let mut file = File::open(path).with_context(|| format!("无法打开文件进行内容探测: {}", path.display()))?;
+    let mut file = File::open(path)
+        .with_context(|| format!("无法打开文件进行内容探测: {}", path.display()))?;
     let mut prefix = [0_u8; 8192];
     let count = file.read(&mut prefix)?;
     let bytes = &prefix[..count];
@@ -34,16 +35,23 @@ pub fn probe_content(path: impl AsRef<Path>) -> Result<ContentKind> {
     if bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]) {
         return Ok(ContentKind::OleCompound);
     }
-    if bytes.starts_with(b"PK\x03\x04") || bytes.starts_with(b"PK\x05\x06") || bytes.starts_with(b"PK\x07\x08") {
+    if bytes.starts_with(b"PK\x03\x04")
+        || bytes.starts_with(b"PK\x05\x06")
+        || bytes.starts_with(b"PK\x07\x08")
+    {
         let zip_file = File::open(path)?;
         let mut archive = match ZipArchive::new(zip_file) {
             Ok(archive) => archive,
             Err(_) => return Ok(ContentKind::Unknown),
         };
         let has_content_types = archive.by_name("[Content_Types].xml").is_ok();
-        let has_document_parts = ["word/document.xml", "xl/workbook.xml", "ppt/presentation.xml"]
-            .iter()
-            .any(|name| archive.by_name(name).is_ok());
+        let has_document_parts = [
+            "word/document.xml",
+            "xl/workbook.xml",
+            "ppt/presentation.xml",
+        ]
+        .iter()
+        .any(|name| archive.by_name(name).is_ok());
         if has_content_types && has_document_parts {
             return Ok(ContentKind::Ooxml);
         }
@@ -88,16 +96,22 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let regular = dir.path().join("regular.zip");
         let mut writer = zip::ZipWriter::new(fs::File::create(&regular).unwrap());
-        writer.start_file("readme.txt", SimpleFileOptions::default()).unwrap();
+        writer
+            .start_file("readme.txt", SimpleFileOptions::default())
+            .unwrap();
         writer.write_all(b"hello").unwrap();
         writer.finish().unwrap();
         assert_eq!(probe_content(&regular).unwrap(), ContentKind::ZipArchive);
 
         let office = dir.path().join("renamed.dat");
         let mut writer = zip::ZipWriter::new(fs::File::create(&office).unwrap());
-        writer.start_file("[Content_Types].xml", SimpleFileOptions::default()).unwrap();
+        writer
+            .start_file("[Content_Types].xml", SimpleFileOptions::default())
+            .unwrap();
         writer.write_all(b"<Types/>").unwrap();
-        writer.start_file("word/document.xml", SimpleFileOptions::default()).unwrap();
+        writer
+            .start_file("word/document.xml", SimpleFileOptions::default())
+            .unwrap();
         writer.write_all(b"<document/>").unwrap();
         writer.finish().unwrap();
         assert_eq!(probe_content(&office).unwrap(), ContentKind::Ooxml);

@@ -9,7 +9,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use crate::file_dispatch;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BatchAction { Encrypt, Decrypt }
+pub enum BatchAction {
+    Encrypt,
+    Decrypt,
+}
 
 #[derive(Debug, Clone)]
 pub struct BatchItem {
@@ -21,9 +24,16 @@ pub struct BatchItem {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BatchSuccess { pub source: PathBuf, pub destination: PathBuf, pub bytes: u64 }
+pub struct BatchSuccess {
+    pub source: PathBuf,
+    pub destination: PathBuf,
+    pub bytes: u64,
+}
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BatchFailure { pub source: PathBuf, pub error: String }
+pub struct BatchFailure {
+    pub source: PathBuf,
+    pub error: String,
+}
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BatchReport {
     /// Number of items submitted, including items skipped after cancellation.
@@ -36,9 +46,15 @@ pub struct BatchReport {
     pub cancelled: bool,
 }
 impl BatchReport {
-    pub fn failed(&self) -> usize { self.failures.len() }
-    pub fn succeeded(&self) -> usize { self.successes.len() }
-    pub fn pending(&self) -> usize { self.total.saturating_sub(self.completed) }
+    pub fn failed(&self) -> usize {
+        self.failures.len()
+    }
+    pub fn succeeded(&self) -> usize {
+        self.successes.len()
+    }
+    pub fn pending(&self) -> usize {
+        self.total.saturating_sub(self.completed)
+    }
 }
 
 /// A dry-run selection derived from the scanner. Unrecognized files are
@@ -53,10 +69,7 @@ pub struct BatchPreview {
 }
 
 /// Build an encryption preview without touching the filesystem.
-pub fn preview_encrypt(
-    scan: &crate::scan::ScanReport,
-    confirm_unrecognized: bool,
-) -> BatchPreview {
+pub fn preview_encrypt(scan: &crate::scan::ScanReport, confirm_unrecognized: bool) -> BatchPreview {
     let mut preview = BatchPreview {
         issues: scan.issues.clone(),
         ..BatchPreview::default()
@@ -84,8 +97,15 @@ pub fn preview_encrypt(
 }
 
 /// Backwards-compatible non-cancellable batch execution.
-pub fn run_batch<F>(action: BatchAction, items: &[BatchItem], password: &str, on_item: F) -> BatchReport
-where F: FnMut(usize, usize, &BatchItem, bool) {
+pub fn run_batch<F>(
+    action: BatchAction,
+    items: &[BatchItem],
+    password: &str,
+    on_item: F,
+) -> BatchReport
+where
+    F: FnMut(usize, usize, &BatchItem, bool),
+{
     run_batch_with_cancel(action, items, password, &AtomicBool::new(false), on_item)
 }
 
@@ -101,8 +121,13 @@ pub fn run_batch_with_cancel<F>(
     cancel: &AtomicBool,
     mut on_item: F,
 ) -> BatchReport
-where F: FnMut(usize, usize, &BatchItem, bool) {
-    let mut report = BatchReport { total: items.len(), ..BatchReport::default() };
+where
+    F: FnMut(usize, usize, &BatchItem, bool),
+{
+    let mut report = BatchReport {
+        total: items.len(),
+        ..BatchReport::default()
+    };
     for (index, item) in items.iter().enumerate() {
         if cancel.load(Ordering::Acquire) {
             report.cancelled = true;
@@ -110,23 +135,34 @@ where F: FnMut(usize, usize, &BatchItem, bool) {
         }
 
         let result = match action {
-            BatchAction::Encrypt => file_dispatch::encrypt_path(&item.source, password).and_then(|destination| {
-                let bytes = std::fs::metadata(&destination)?.len();
-                Ok((destination, bytes))
-            }),
+            BatchAction::Encrypt => {
+                file_dispatch::encrypt_path(&item.source, password).and_then(|destination| {
+                    let bytes = std::fs::metadata(&destination)?.len();
+                    Ok((destination, bytes))
+                })
+            }
             BatchAction::Decrypt => match item.destination.as_ref() {
-                Some(destination) => file_dispatch::decrypt_path(&item.source, destination, password)
-                    .map(|bytes| (destination.clone(), bytes)),
+                Some(destination) => {
+                    file_dispatch::decrypt_path(&item.source, destination, password)
+                        .map(|bytes| (destination.clone(), bytes))
+                }
                 None => Err(anyhow::anyhow!("解密任务缺少目标路径")),
             },
         };
         let succeeded = match result {
             Ok((destination, bytes)) => {
-                report.successes.push(BatchSuccess { source: item.source.clone(), destination, bytes });
+                report.successes.push(BatchSuccess {
+                    source: item.source.clone(),
+                    destination,
+                    bytes,
+                });
                 true
             }
             Err(error) => {
-                report.failures.push(BatchFailure { source: item.source.clone(), error: format!("{error:#}") });
+                report.failures.push(BatchFailure {
+                    source: item.source.clone(),
+                    error: format!("{error:#}"),
+                });
                 false
             }
         };
@@ -156,13 +192,38 @@ mod tests {
         fs::write(&good1, b"a,b\r\n001,2\r\n").unwrap();
         fs::write(&good2, b"a\tb\r\n003\t4\r\n").unwrap();
         let items = vec![
-            BatchItem { source: good1.clone(), destination: None, content: None },
-            BatchItem { source: bad, destination: None, content: None },
-            BatchItem { source: good2.clone(), destination: None, content: None },
+            BatchItem {
+                source: good1.clone(),
+                destination: None,
+                content: None,
+            },
+            BatchItem {
+                source: bad,
+                destination: None,
+                content: None,
+            },
+            BatchItem {
+                source: good2.clone(),
+                destination: None,
+                content: None,
+            },
         ];
         let mut progress = Vec::new();
-        let report = run_batch(BatchAction::Encrypt, &items, "batch-password", |n, total, _, ok| progress.push((n, total, ok)));
-        assert_eq!((report.total, report.completed, report.succeeded(), report.failed()), (3, 3, 2, 1));
+        let report = run_batch(
+            BatchAction::Encrypt,
+            &items,
+            "batch-password",
+            |n, total, _, ok| progress.push((n, total, ok)),
+        );
+        assert_eq!(
+            (
+                report.total,
+                report.completed,
+                report.succeeded(),
+                report.failed()
+            ),
+            (3, 3, 2, 1)
+        );
         assert_eq!(progress, vec![(1, 3, true), (2, 3, false), (3, 3, true)]);
         assert!(good1.exists() && good2.exists());
         assert!(dir.path().join("one.csv.zip").exists());
@@ -177,15 +238,31 @@ mod tests {
         let encrypted = crate::csv_tsv::encrypt_csv_tsv(&source, "right").unwrap();
         let wrong_source = dir.path().join("wrong-source.csv");
         fs::write(&wrong_source, b"secret,data\r\n9,8\r\n").unwrap();
-        let encrypted_wrong = crate::csv_tsv::encrypt_csv_tsv(&wrong_source, "different-password").unwrap();
+        let encrypted_wrong =
+            crate::csv_tsv::encrypt_csv_tsv(&wrong_source, "different-password").unwrap();
         let items = vec![
-            BatchItem { source: encrypted.clone(), destination: None, content: None },
-            BatchItem { source: encrypted_wrong, destination: Some(dir.path().join("wrong.csv")), content: None },
-            BatchItem { source: encrypted, destination: Some(dir.path().join("restored.csv")), content: None },
+            BatchItem {
+                source: encrypted.clone(),
+                destination: None,
+                content: None,
+            },
+            BatchItem {
+                source: encrypted_wrong,
+                destination: Some(dir.path().join("wrong.csv")),
+                content: None,
+            },
+            BatchItem {
+                source: encrypted,
+                destination: Some(dir.path().join("restored.csv")),
+                content: None,
+            },
         ];
         let report = run_batch(BatchAction::Decrypt, &items, "right", |_, _, _, _| {});
         assert_eq!((report.succeeded(), report.failed()), (1, 2));
-        assert_eq!(fs::read(dir.path().join("restored.csv")).unwrap(), b"x,y\r\n1,2\r\n");
+        assert_eq!(
+            fs::read(dir.path().join("restored.csv")).unwrap(),
+            b"x,y\r\n1,2\r\n"
+        );
         assert!(!dir.path().join("wrong.csv").exists());
     }
 
@@ -194,11 +271,16 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let source = dir.path().join("never-encrypted.csv");
         fs::write(&source, b"a,b\n1,2\n").unwrap();
-        let items = vec![BatchItem { source: source.clone(), destination: None, content: None }];
+        let items = vec![BatchItem {
+            source: source.clone(),
+            destination: None,
+            content: None,
+        }];
         let cancel = AtomicBool::new(true);
-        let report = run_batch_with_cancel(BatchAction::Encrypt, &items, "pw", &cancel, |_, _, _, _| {
-            panic!("callback must not run for skipped items");
-        });
+        let report =
+            run_batch_with_cancel(BatchAction::Encrypt, &items, "pw", &cancel, |_, _, _, _| {
+                panic!("callback must not run for skipped items");
+            });
         assert_eq!(report.total, 1);
         assert_eq!(report.completed, 0);
         assert_eq!(report.pending(), 1);
@@ -214,13 +296,22 @@ mod tests {
         fs::write(&first, b"a,b\n1,2\n").unwrap();
         fs::write(&second, b"a,b\n3,4\n").unwrap();
         let items = vec![
-            BatchItem { source: first.clone(), destination: None, content: None },
-            BatchItem { source: second.clone(), destination: None, content: None },
+            BatchItem {
+                source: first.clone(),
+                destination: None,
+                content: None,
+            },
+            BatchItem {
+                source: second.clone(),
+                destination: None,
+                content: None,
+            },
         ];
         let cancel = AtomicBool::new(false);
-        let report = run_batch_with_cancel(BatchAction::Encrypt, &items, "pw", &cancel, |_, _, _, _| {
-            cancel.store(true, Ordering::Release);
-        });
+        let report =
+            run_batch_with_cancel(BatchAction::Encrypt, &items, "pw", &cancel, |_, _, _, _| {
+                cancel.store(true, Ordering::Release);
+            });
         assert_eq!(report.completed, 1);
         assert_eq!(report.succeeded(), 1);
         assert_eq!(report.pending(), 1);
@@ -235,7 +326,9 @@ mod tests {
             entries: vec![
                 crate::scan::ScanEntry {
                     path: PathBuf::from("already.csv.zip"),
-                    kind: crate::scan::ScanKind::Encrypted(crate::file_dispatch::ContainerKind::WinZipAes),
+                    kind: crate::scan::ScanKind::Encrypted(
+                        crate::file_dispatch::ContainerKind::WinZipAes,
+                    ),
                     content: None,
                 },
                 crate::scan::ScanEntry {
@@ -253,21 +346,35 @@ mod tests {
 
         let safe = preview_encrypt(&scan, false);
         assert!(safe.items.is_empty());
-        assert_eq!(safe.already_encrypted, vec![PathBuf::from("already.csv.zip")]);
-        assert_eq!(safe.awaiting_confirmation, vec![PathBuf::from("possibly-protected.pdf")]);
+        assert_eq!(
+            safe.already_encrypted,
+            vec![PathBuf::from("already.csv.zip")]
+        );
+        assert_eq!(
+            safe.awaiting_confirmation,
+            vec![PathBuf::from("possibly-protected.pdf")]
+        );
         assert_eq!(safe.issues.len(), 1);
 
         let confirmed = preview_encrypt(&scan, true);
         assert_eq!(confirmed.items.len(), 1);
-        assert_eq!(confirmed.items[0].source, PathBuf::from("possibly-protected.pdf"));
-        assert_eq!(confirmed.items[0].content, Some(crate::content_probe::ContentKind::Pdf));
+        assert_eq!(
+            confirmed.items[0].source,
+            PathBuf::from("possibly-protected.pdf")
+        );
+        assert_eq!(
+            confirmed.items[0].content,
+            Some(crate::content_probe::ContentKind::Pdf)
+        );
         assert!(confirmed.awaiting_confirmation.is_empty());
         assert_eq!(confirmed.already_encrypted, safe.already_encrypted);
     }
 
     #[test]
     fn empty_batch_is_a_valid_noop() {
-        let report = run_batch(BatchAction::Encrypt, &[], "pw", |_, _, _, _| panic!("no callback"));
+        let report = run_batch(BatchAction::Encrypt, &[], "pw", |_, _, _, _| {
+            panic!("no callback")
+        });
         assert_eq!(report, BatchReport::default());
     }
 }

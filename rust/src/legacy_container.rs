@@ -41,7 +41,11 @@ const CHUNK_SIZE: usize = 256 * 1024;
 type HmacSha256 = Hmac<Sha256>;
 type Aes256Ctr = ctr::Ctr128BE<Aes256>;
 
-fn derive_keys(password: &str, salt: &[u8; SALT_LEN], iterations: u32) -> Result<Zeroizing<[u8; 64]>> {
+fn derive_keys(
+    password: &str,
+    salt: &[u8; SALT_LEN],
+    iterations: u32,
+) -> Result<Zeroizing<[u8; 64]>> {
     if password.is_empty() {
         bail!("密码不能为空");
     }
@@ -54,7 +58,11 @@ fn derive_keys(password: &str, salt: &[u8; SALT_LEN], iterations: u32) -> Result
 }
 
 fn make_header(version: u8, salt: &[u8; SALT_LEN], iv: &[u8]) -> Vec<u8> {
-    let mut header = Vec::with_capacity(if version == VERSION_GCM { V1_HEADER_LEN } else { V2_HEADER_LEN });
+    let mut header = Vec::with_capacity(if version == VERSION_GCM {
+        V1_HEADER_LEN
+    } else {
+        V2_HEADER_LEN
+    });
     header.extend_from_slice(MAGIC);
     header.push(version);
     header.extend_from_slice(&ITERATIONS.to_be_bytes());
@@ -166,8 +174,8 @@ fn decrypt_v1_bytes(blob: &[u8], password: &str) -> Result<Vec<u8>> {
     let nonce_start = 13 + SALT_LEN;
     let nonce = Nonce::from_slice(&blob[nonce_start..nonce_start + GCM_NONCE_LEN]);
     let keys = derive_keys(password, &salt, iterations)?;
-    let cipher = Aes256Gcm::new_from_slice(&keys[..32])
-        .map_err(|_| anyhow!("无法初始化 AES-256-GCM"))?;
+    let cipher =
+        Aes256Gcm::new_from_slice(&keys[..32]).map_err(|_| anyhow!("无法初始化 AES-256-GCM"))?;
     cipher
         .decrypt(nonce, &blob[V1_HEADER_LEN..])
         .map_err(|_| anyhow!("密码错误或文件已损坏"))
@@ -233,9 +241,9 @@ fn decrypt_v2_stream(
         }
         let mut final_tag = [0u8; TAG_LEN];
         input.read_exact(&mut final_tag)?;
-        second_mac
-            .verify_slice(&final_tag)
-            .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, "密码错误或文件已损坏"))?;
+        second_mac.verify_slice(&final_tag).map_err(|_| {
+            std::io::Error::new(std::io::ErrorKind::InvalidData, "密码错误或文件已损坏")
+        })?;
         Ok(())
     })?;
     Ok(ciphertext_len)
@@ -265,9 +273,15 @@ mod tests {
         let original: Vec<u8> = (0..=255).cycle().take(900_123).collect();
         fs::write(&source, &original).unwrap();
 
-        assert_eq!(encrypt_file(&source, &encrypted, "correct horse").unwrap(), original.len() as u64);
+        assert_eq!(
+            encrypt_file(&source, &encrypted, "correct horse").unwrap(),
+            original.len() as u64
+        );
         assert!(is_encrypted(&encrypted));
-        assert_eq!(decrypt_file(&encrypted, &decrypted, "correct horse").unwrap(), original.len() as u64);
+        assert_eq!(
+            decrypt_file(&encrypted, &decrypted, "correct horse").unwrap(),
+            original.len() as u64
+        );
         assert_eq!(fs::read(&decrypted).unwrap(), original);
         assert_eq!(fs::read(&source).unwrap(), original);
     }

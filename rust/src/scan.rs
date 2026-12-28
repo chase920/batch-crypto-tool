@@ -44,11 +44,17 @@ pub struct ScanReport {
 
 impl ScanReport {
     pub fn encrypted_count(&self) -> usize {
-        self.entries.iter().filter(|entry| matches!(&entry.kind, ScanKind::Encrypted(_))).count()
+        self.entries
+            .iter()
+            .filter(|entry| matches!(&entry.kind, ScanKind::Encrypted(_)))
+            .count()
     }
 
     pub fn unrecognized_count(&self) -> usize {
-        self.entries.iter().filter(|entry| entry.kind == ScanKind::NotOurContainer).count()
+        self.entries
+            .iter()
+            .filter(|entry| entry.kind == ScanKind::NotOurContainer)
+            .count()
     }
 }
 
@@ -57,7 +63,10 @@ impl ScanReport {
 /// skipped to avoid escaping the selected tree or creating traversal cycles.
 pub fn scan_paths<P: AsRef<Path>>(roots: &[P], recursive: bool) -> ScanReport {
     let mut report = ScanReport::default();
-    let mut pending: Vec<PathBuf> = roots.iter().map(|path| path.as_ref().to_path_buf()).collect();
+    let mut pending: Vec<PathBuf> = roots
+        .iter()
+        .map(|path| path.as_ref().to_path_buf())
+        .collect();
     pending.sort();
     pending.reverse();
 
@@ -70,7 +79,10 @@ pub fn scan_paths<P: AsRef<Path>>(roots: &[P], recursive: bool) -> ScanReport {
         let metadata = match fs::symlink_metadata(&path) {
             Ok(metadata) => metadata,
             Err(error) => {
-                report.issues.push(ScanIssue { path, error: format!("无法读取文件信息: {error}") });
+                report.issues.push(ScanIssue {
+                    path,
+                    error: format!("无法读取文件信息: {error}"),
+                });
                 continue;
             }
         };
@@ -87,7 +99,10 @@ pub fn scan_paths<P: AsRef<Path>>(roots: &[P], recursive: bool) -> ScanReport {
             let directory = match fs::read_dir(&path) {
                 Ok(directory) => directory,
                 Err(error) => {
-                    report.issues.push(ScanIssue { path, error: format!("无法读取目录: {error}") });
+                    report.issues.push(ScanIssue {
+                        path,
+                        error: format!("无法读取目录: {error}"),
+                    });
                     continue;
                 }
             };
@@ -127,11 +142,19 @@ pub fn scan_paths<P: AsRef<Path>>(roots: &[P], recursive: bool) -> ScanReport {
                 (ScanKind::NotOurContainer, content)
             }
         };
-        report.entries.push(ScanEntry { path, kind, content });
+        report.entries.push(ScanEntry {
+            path,
+            kind,
+            content,
+        });
     }
 
-    report.entries.sort_by(|left, right| left.path.cmp(&right.path));
-    report.issues.sort_by(|left, right| left.path.cmp(&right.path));
+    report
+        .entries
+        .sort_by(|left, right| left.path.cmp(&right.path));
+    report
+        .issues
+        .sort_by(|left, right| left.path.cmp(&right.path));
     report
 }
 
@@ -169,18 +192,32 @@ mod tests {
         let encrypted = dir.path().join("payload.csv.zip");
         let ordinary = dir.path().join("ordinary.zip");
         fs::write(&source, b"c,d\r\n1,2\r\n").unwrap();
-        crate::aes_zip::encrypt_single_file(&source, &encrypted, "scan-password", "payload.csv").unwrap();
+        crate::aes_zip::encrypt_single_file(&source, &encrypted, "scan-password", "payload.csv")
+            .unwrap();
 
         let ordinary_file = fs::File::create(&ordinary).unwrap();
         let mut writer = zip::ZipWriter::new(ordinary_file);
-        writer.start_file("note.txt", SimpleFileOptions::default()).unwrap();
+        writer
+            .start_file("note.txt", SimpleFileOptions::default())
+            .unwrap();
         writer.write_all(b"ordinary archive").unwrap();
         writer.finish().unwrap();
 
         let report = scan_paths(&[dir.path()], true);
-        let encrypted_entry = report.entries.iter().find(|entry| entry.path == encrypted).unwrap();
-        assert_eq!(encrypted_entry.kind, ScanKind::Encrypted(ContainerKind::WinZipAes));
-        let ordinary_entry = report.entries.iter().find(|entry| entry.path == ordinary).unwrap();
+        let encrypted_entry = report
+            .entries
+            .iter()
+            .find(|entry| entry.path == encrypted)
+            .unwrap();
+        assert_eq!(
+            encrypted_entry.kind,
+            ScanKind::Encrypted(ContainerKind::WinZipAes)
+        );
+        let ordinary_entry = report
+            .entries
+            .iter()
+            .find(|entry| entry.path == ordinary)
+            .unwrap();
         assert_eq!(ordinary_entry.kind, ScanKind::NotOurContainer);
         assert_eq!(ordinary_entry.content, Some(ContentKind::ZipArchive));
         assert_eq!(report.encrypted_count(), 1);
@@ -206,7 +243,7 @@ mod tests {
     fn identifies_content_by_signature_even_when_extension_is_misleading() {
         let dir = tempfile::tempdir().unwrap();
         let renamed_pdf = dir.path().join("document.csv");
-        fs::write(&renamed_pdf, b"%PDF-1.7\\n").unwrap();
+        fs::write(&renamed_pdf, b"%PDF-1.7\n").unwrap();
 
         let report = scan_paths(&[&renamed_pdf], false);
         assert_eq!(report.entries.len(), 1);

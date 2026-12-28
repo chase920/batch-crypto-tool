@@ -4,6 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 
 #[test]
+#[ignore = "run via rust/scripts/cross_language_compat.py"]
 fn reads_python_v1_and_v2_fixtures_and_writes_rust_v2() {
     let fixture_v1 = PathBuf::from(std::env::var("BENC_PYTHON_V1").expect("v1 fixture path"));
     let fixture_v2 = PathBuf::from(std::env::var("BENC_PYTHON_V2").expect("v2 fixture path"));
@@ -24,6 +25,7 @@ fn reads_python_v1_and_v2_fixtures_and_writes_rust_v2() {
 }
 
 #[test]
+#[ignore = "run via rust/scripts/cross_language_compat.py"]
 fn reads_python_aes_zip_and_writes_rust_aes_zip() {
     let fixture = PathBuf::from(std::env::var("BENC_PYTHON_AESZIP").expect("AES ZIP fixture path"));
     let output_dir = PathBuf::from(std::env::var("BENC_COMPAT_OUT").expect("output directory"));

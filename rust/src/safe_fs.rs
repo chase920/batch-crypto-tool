@@ -12,11 +12,16 @@ where
     F: FnOnce(&mut File) -> io::Result<()>,
 {
     let destination = destination.as_ref();
-    let parent = destination.parent().filter(|p| !p.as_os_str().is_empty())
+    let parent = destination
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
 
     if destination.exists() {
-        return Err(io::Error::new(io::ErrorKind::AlreadyExists, "destination already exists"));
+        return Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            "destination already exists",
+        ));
     }
 
     let mut temporary = tempfile::Builder::new()
@@ -27,7 +32,8 @@ where
     temporary.as_file_mut().flush()?;
     temporary.as_file().sync_all()?;
 
-    temporary.persist_noclobber(destination)
+    temporary
+        .persist_noclobber(destination)
         .map_err(|error| error.error)?;
 
     // Best-effort directory sync makes the rename durable on Unix filesystems.
@@ -65,8 +71,7 @@ mod tests {
     fn writes_and_commits_a_new_file() {
         let directory = tempfile::tempdir().unwrap();
         let target = directory.path().join("result.bin");
-        write_new_atomically(&target, |file| file.write_all(b"verified"))
-            .unwrap();
+        write_new_atomically(&target, |file| file.write_all(b"verified")).unwrap();
         assert_eq!(fs::read(&target).unwrap(), b"verified");
     }
 
@@ -76,8 +81,8 @@ mod tests {
         let target = directory.path().join("important.txt");
         fs::write(&target, b"original").unwrap();
 
-        let error = write_new_atomically(&target, |file| file.write_all(b"replacement"))
-            .unwrap_err();
+        let error =
+            write_new_atomically(&target, |file| file.write_all(b"replacement")).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
         assert_eq!(fs::read(&target).unwrap(), b"original");
     }

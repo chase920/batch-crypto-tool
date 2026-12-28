@@ -43,6 +43,18 @@ fn private_output_dir(destination: &Path) -> Result<tempfile::TempDir> {
         .context("无法在输出目录创建 PDF 临时工作区")
 }
 
+/// Validate that a PDF password complies with SASLprep (ISO 32000-2 R6).
+/// Rejects empty passwords, emoji, and prohibited control/symbol characters.
+pub fn validate_password(password: &str) -> Result<()> {
+    if password.is_empty() {
+        bail!("PDF 密码不能为空");
+    }
+    if let Err(err) = stringprep::saslprep(password) {
+        bail!("PDF 密码不支持 Emoji 或特殊禁止字符，请改用字母、数字、常见符号或汉字（{err}）");
+    }
+    Ok(())
+}
+
 /// Encrypt an unencrypted PDF with the PDF 2.0 AES-256 Standard Security
 /// Handler. The original is retained and the destination is never overwritten.
 pub fn encrypt_to_new(
@@ -50,6 +62,7 @@ pub fn encrypt_to_new(
     destination: impl AsRef<Path>,
     password: &str,
 ) -> Result<u64> {
+    validate_password(password)?;
     let source = source.as_ref();
     let destination = destination.as_ref();
     if !is_pdf(source)? {
@@ -64,8 +77,7 @@ pub fn encrypt_to_new(
 
     let work = private_output_dir(destination)?;
     let staged = work.path().join("encrypted.pdf");
-    pdf_encrypt::encrypt_pdf(source, &staged, password)
-        .context("PDF AES-256 加密失败")?;
+    pdf_encrypt::encrypt_pdf(source, &staged, password).context("PDF AES-256 加密失败")?;
 
     Document::load_with_password(&staged, password)
         .context("PDF 加密后无法使用指定密码重新打开，拒绝发布")?;
@@ -86,6 +98,7 @@ pub fn decrypt_to_new(
     destination: impl AsRef<Path>,
     password: &str,
 ) -> Result<u64> {
+    validate_password(password)?;
     let source = source.as_ref();
     let destination = destination.as_ref();
     if !is_pdf(source)? {
@@ -117,8 +130,14 @@ pub fn decrypt_to_new(
 /// Choose a non-destructive sibling name: report.protected.pdf.
 pub fn protected_sibling_path(source: impl AsRef<Path>) -> Result<PathBuf> {
     let source = source.as_ref();
-    let name = source.file_name().context("PDF 文件名无效")?.to_string_lossy();
-    let stem = source.file_stem().context("PDF 文件名无效")?.to_string_lossy();
+    let name = source
+        .file_name()
+        .context("PDF 文件名无效")?
+        .to_string_lossy();
+    let stem = source
+        .file_stem()
+        .context("PDF 文件名无效")?
+        .to_string_lossy();
     if !name.to_ascii_lowercase().ends_with(".pdf") {
         bail!("PDF 文件扩展名无效");
     }
@@ -170,15 +189,19 @@ mod tests {
         let original = fs::read(&source).unwrap();
 
         assert!(!is_encrypted(&source).unwrap());
-        encrypt_to_new(&source, &encrypted, "密码🔐").unwrap();
+        let emoji_err = encrypt_to_new(&source, &encrypted, "密码🔐").unwrap_err();
+        assert!(emoji_err.to_string().contains("Emoji"));
+        assert!(!encrypted.exists());
+
+        encrypt_to_new(&source, &encrypted, "密码-2026!#").unwrap();
         assert!(is_encrypted(&encrypted).unwrap());
         assert_eq!(fs::read(&source).unwrap(), original);
 
-        assert!(encrypt_to_new(&encrypted, dir.path().join("twice.pdf"), "密码🔐").is_err());
+        assert!(encrypt_to_new(&encrypted, dir.path().join("twice.pdf"), "密码-2026!#").is_err());
         assert!(decrypt_to_new(&encrypted, &restored, "wrong").is_err());
         assert!(!restored.exists());
 
-        decrypt_to_new(&encrypted, &restored, "密码🔐").unwrap();
+        decrypt_to_new(&encrypted, &restored, "密码-2026!#").unwrap();
         assert!(!is_encrypted(&restored).unwrap());
         assert!(Document::load(&restored).is_ok());
         assert_eq!(fs::read(&source).unwrap(), original);
