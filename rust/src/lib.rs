@@ -3,10 +3,13 @@
 
 pub mod aes_zip;
 pub mod batch;
+pub mod checkpoint;
 pub mod content_probe;
 pub mod csv_tsv;
 pub mod file_dispatch;
+pub mod journal;
 pub mod legacy_container;
+pub mod password_policy;
 pub mod pdf;
 pub mod safe_fs;
 pub mod scan;
