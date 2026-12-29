@@ -107,7 +107,7 @@ jobs:
       - name: Check Tauri desktop Rust formatting
         run: cargo fmt --manifest-path source/rust/desktop/Cargo.toml -- --check
       - name: Generate rustfmt patch for review
-        if: always()
+        if: steps.fmt_check.outcome == 'failure'
         shell: bash
         run: |
           set -eux
@@ -118,14 +118,14 @@ jobs:
           cargo fmt --manifest-path rust/Cargo.toml
           cargo fmt --manifest-path rust/desktop/Cargo.toml
           git diff --binary > ../rustfmt.patch
-          test -s ../rustfmt.patch || { echo "No rustfmt changes were generated"; exit 1; }
+          test -s ../rustfmt.patch || echo "No rustfmt changes were generated"
       - name: Upload rustfmt patch
-        if: always()
+        if: steps.fmt_check.outcome == 'failure'
         uses: actions/upload-artifact@v4
         with:
           name: rustfmt-review-patch
           path: rustfmt.patch
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 7
       - name: Enforce committed formatting gate
         if: always()
