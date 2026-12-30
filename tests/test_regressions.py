@@ -14,6 +14,10 @@ from core import crypto_core as cc  # noqa: E402
 TMP = tempfile.mkdtemp(prefix='benc-test-')
 
 
+def test_application_version_matches_v281_release():
+    assert app.VERSION == '2.8.1'
+
+
 def test_page_close_sends_authenticated_keepalive_shutdown_request():
     # sendBeacon 不能附加 X-Benc-Token，会被后端拒绝；卸载请求必须带认证头。
     js_path = os.path.join(app.WEB_DIR, 'app.js')
