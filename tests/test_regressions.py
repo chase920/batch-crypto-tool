@@ -1076,6 +1076,43 @@ def test_ui_literal_element_references_resolve_in_html():
     assert not missing, 'UI references missing element IDs: ' + ', '.join(missing)
 
 
+def test_ui_typography_uses_platform_aware_font_stack_and_consistent_scale():
+    with open(os.path.join(app.WEB_DIR, 'style.css'), encoding='utf-8') as source:
+        css = source.read()
+    assert '"Segoe UI"' in css
+    assert '"Microsoft YaHei UI"' in css
+    assert '"Noto Sans CJK SC"' in css
+    assert '--font-body:16px' in css
+    assert '--font-control:15px' in css
+    assert 'font-size:var(--font-body)' in css
+    assert 'Python 版统一设计规范 · 2026' not in css
+    assert '.brand h1 { font-size: var(--font-title)' in css
+
+
+def test_ui_keeps_classic_visual_identity_without_dense_admin_override():
+    with open(os.path.join(app.WEB_DIR, 'style.css'), encoding='utf-8') as source:
+        css = source.read()
+    assert 'backdrop-filter:saturate(180%) blur(20px)' in css
+    assert 'linear-gradient(135deg,var(--red),var(--red-deep))' in css
+    assert 'border-radius:20px' in css
+    assert '--space-7:48px' in css
+    assert ':focus-visible' in css
+
+
+def test_developer_attribution_is_consistent_across_application_surfaces():
+    html, _ = _read_ui_sources()
+    with open(os.path.join(os.path.dirname(app.__file__), 'app.py'), encoding='utf-8') as source:
+        backend = source.read()
+    assert '开发者：审计部天津分部 杨骁</footer>' in html
+    assert "print('  开发者：审计部天津分部 杨骁')" in backend
+    assert '后端服务（开发者：审计部天津分部 杨骁）' in backend
+    root = os.path.dirname(app.__file__)
+    for workflow in ('windows-build.yml', 'uos-build.yml'):
+        with open(os.path.join(root, '.github', 'workflows', workflow), encoding='utf-8') as source:
+            text = source.read()
+        assert '审计部天津分部 杨骁' in text
+
+
 if __name__ == '__main__':
     tests = [v for k, v in sorted(globals().items())
              if k.startswith('test_')]
