@@ -985,6 +985,7 @@ def test_ui_mode_tabs_expose_and_update_accessible_selection():
     assert "$('tabDec').setAttribute('aria-selected', String(!isEnc))" in js
     assert "$('decPanel').hidden = isEnc" in js
     assert "['ArrowLeft', 'ArrowRight', 'Home', 'End']" in js
+    assert "e.target.id === 'tabEnc' ? 'dec' : 'enc'" in js
 
 
 def test_ui_password_modes_are_keyboard_operable_radio_group():
