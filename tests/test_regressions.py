@@ -974,6 +974,14 @@ def _read_ui_sources():
     return html, js
 
 
+def test_ui_failed_task_start_restores_action_buttons():
+    _, js = _read_ui_sources()
+    assert "catch (err) {" in js
+    assert "$('encryptBtn').disabled = parsedRows.length === 0" in js
+    assert "$('decryptBtn').disabled = decRows.length === 0" in js
+    assert "$('stopBtn').style.display = 'none'" in js
+    assert "$('decStopBtn').style.display = 'none'" in js
+
 def test_ui_mode_tabs_expose_and_update_accessible_selection():
     html, js = _read_ui_sources()
     assert 'role="tablist"' in html
