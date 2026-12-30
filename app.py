@@ -62,7 +62,7 @@ from core import crypto_core  # noqa: E402
 
 PORT = int(os.environ.get('BENC_PORT', '8765'))
 WEB_DIR = os.path.join(BASE_DIR, 'web')
-VERSION = '2.8.0'
+VERSION = '2.8.1'
 
 TASK = {
     'running': False, 'finished': False, 'mode': None, 'total': 0,
