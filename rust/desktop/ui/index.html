@@ -4,68 +4,207 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#FCFBF9">
   <title>批量加解密</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <main class="shell">
-    <header>
-      <div class="brand-mark">密</div>
-      <div><h1>批量加解密</h1><p>本地文件处理 · 原件保留 · 失败隔离</p></div>
-      <span class="local-tag">本地运行</span>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-mark" aria-hidden="true">密</div>
+      <div class="brand-copy">
+        <h1>批量加解密</h1>
+        <p>文件安全处理工作台</p>
+      </div>
+      <div class="topbar-actions">
+        <span class="local-status"><span class="status-dot" aria-hidden="true"></span>本地运行</span>
+        <button id="help-open" class="help-button" type="button" aria-haspopup="dialog">
+          <span class="help-symbol" aria-hidden="true">?</span>帮助
+        </button>
+      </div>
     </header>
 
-    <section class="panel">
-      <h2>1. 选择处理范围</h2>
-      <label for="paths">文件或目录路径（每行一个，可直接粘贴）</label>
-      <div class="actions picker-actions"><button id="choose-files" class="secondary">选择文件</button><button id="choose-folders" class="secondary">选择文件夹</button></div>
-      <textarea id="paths" rows="4" placeholder="例如：&#10;C:\Users\用户名\Documents\report.pdf&#10;/home/user/Documents"></textarea>
-      <div class="inline-options">
-        <label class="check"><input id="recursive" type="checkbox" checked>递归扫描子目录</label>
-        <label class="check"><input id="confirm" type="checkbox">确认将所有未识别文件加入加密队列</label>
-      </div>
-      <div class="actions">
-        <button id="scan" class="secondary">扫描文件</button>
-        <button id="preview" class="secondary">生成加密预览</button>
-      </div>
-      <div id="scan-result" class="result muted" aria-live="polite">尚未扫描</div>
-    </section>
+    <main>
+      <section class="page-intro" aria-labelledby="page-title">
+        <p class="eyebrow">文件处理</p>
+        <h2 id="page-title">按步骤完成批量加密或解密</h2>
+        <p class="intro-copy">先选择文件范围，再设置任务。处理过程中可查看进度、结果和可恢复任务。</p>
+      </section>
 
-    <section class="panel">
-      <h2>2. 设置任务</h2>
-      <div class="grid">
-        <div>
-          <label for="password">加密/解密密码</label>
-          <input id="password" type="password" autocomplete="new-password" placeholder="输入密码（不限制最小长度）">
+      <aside id="guide-banner" class="guide-banner" hidden aria-live="polite">
+        <div class="guide-copy">
+          <strong id="guide-title">操作指引</strong>
+          <p id="guide-text"></p>
         </div>
-        <div>
-          <label for="action">处理方式</label>
-          <select id="action"><option value="encrypt">批量加密</option><option value="decrypt">批量解密</option></select>
+        <div class="guide-actions">
+          <span id="guide-progress" class="guide-progress"></span>
+          <button id="guide-prev" class="text-button" type="button" hidden>上一步</button>
+          <button id="guide-next" class="secondary" type="button">下一步</button>
+          <button id="guide-skip" class="text-button" type="button">跳过指引</button>
         </div>
-      </div>
-      <div id="dest-wrap" hidden>
-        <label for="destinations">自定义解密目标路径（可留空，自动生成 .decrypted 文件）</label>
-        <textarea id="destinations" rows="3" placeholder="每行对应一个加密文件；留空则自动生成新文件名"></textarea>
-      </div>
-      <p class="hint">加密文件将生成新的密文文件，不覆盖原件。解密必须提供目标路径；已有目标文件不会被覆盖。</p>
-      <div class="actions">
-        <button id="start" class="primary">开始批量任务</button>
-        <button id="cancel" class="danger" disabled>取消后续任务</button>
-      </div>
-    </section>
+      </aside>
 
-    <section class="panel">
-      <h2>3. 执行状态与结果</h2>
-      <div class="progress-track"><div id="progress-bar"></div></div>
-      <div id="progress-label" class="muted">等待任务</div>
-      <div id="job-id" class="job-id"></div>
-      <div id="task-result" class="result muted">任务结果将在此显示</div>
-      <div class="pending-box"><div class="pending-head"><strong>中断任务恢复</strong><button id="refresh-pending" class="secondary">刷新</button></div><div id="pending-jobs" class="muted">正在读取本地未完成任务…</div></div>
-      <details><summary>查看本地任务日志</summary><pre id="journal">选择任务后可读取持久化日志。</pre></details>
-    </section>
+      <section class="workbench" aria-label="批量任务设置">
+        <section id="workspace-primary" class="scope-area" aria-labelledby="scope-title">
+          <div class="section-heading">
+            <span class="step-number" aria-hidden="true">01</span>
+            <div>
+              <h3 id="scope-title">选择处理范围</h3>
+              <p>添加文件或目录，支持一次选择多个路径</p>
+            </div>
+          </div>
 
-    <footer>文件仅在本机处理 · 不会上传到网络 · 请妥善保管密码</footer>
-  </main>
+          <div class="field">
+            <label for="paths">文件或目录路径</label>
+            <div class="picker-actions">
+              <button id="choose-files" class="secondary" type="button">选择文件</button>
+              <button id="choose-folders" class="secondary" type="button">选择文件夹</button>
+            </div>
+            <textarea id="paths" rows="4" spellcheck="false" placeholder="每行填写一个路径，例如：&#10;C:\Users\用户名\Documents\report.pdf&#10;/home/user/Documents"></textarea>
+            <p class="field-hint">也可直接粘贴路径；每行一个。</p>
+          </div>
+
+          <div class="option-list">
+            <label class="check-option" for="recursive">
+              <input id="recursive" type="checkbox" checked>
+              <span>递归扫描子目录</span>
+            </label>
+            <label class="check-option" for="confirm">
+              <input id="confirm" type="checkbox">
+              <span>确认将所有未识别文件加入加密队列</span>
+            </label>
+          </div>
+
+          <div class="action-row">
+            <button id="scan" class="secondary" type="button">扫描文件</button>
+            <button id="preview" class="secondary" type="button">生成加密预览</button>
+          </div>
+          <div id="scan-result" class="result-message" aria-live="polite">尚未扫描</div>
+        </section>
+
+        <section id="workspace-settings" class="settings-area" aria-labelledby="settings-title">
+          <div class="section-heading">
+            <span class="step-number" aria-hidden="true">02</span>
+            <div>
+              <h3 id="settings-title">设置任务</h3>
+              <p>密码仅用于当前任务，不写入任务日志</p>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="password">加密/解密密码</label>
+            <input id="password" type="password" autocomplete="new-password" placeholder="请输入密码" aria-describedby="password-hint">
+            <p id="password-hint" class="field-hint">密码长度不设最小值；请妥善保管。</p>
+          </div>
+
+          <div class="field">
+            <span id="action-label" class="field-label">处理方式</span>
+            <input id="action" type="hidden" value="encrypt">
+            <div id="action-dropdown" class="dropdown">
+              <button id="action-trigger" class="dropdown-trigger" type="button" role="combobox"
+                aria-haspopup="listbox" aria-expanded="false" aria-controls="action-options"
+                aria-labelledby="action-label action-value">
+                <span id="action-value">批量加密</span>
+                <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+              <div id="action-options" class="dropdown-menu" role="listbox" aria-labelledby="action-label" hidden>
+                <button class="dropdown-option" type="button" role="option" data-value="encrypt" aria-selected="true">
+                  <span>批量加密</span><span class="option-check" aria-hidden="true">✓</span>
+                </button>
+                <button class="dropdown-option" type="button" role="option" data-value="decrypt" aria-selected="false">
+                  <span>批量解密</span><span class="option-check" aria-hidden="true">✓</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div id="dest-wrap" class="field" hidden>
+            <label for="destinations">自定义解密目标路径</label>
+            <textarea id="destinations" rows="3" placeholder="每行对应一个加密文件；留空则自动生成新文件名"></textarea>
+            <p class="field-hint">已有目标文件不会被覆盖。</p>
+          </div>
+
+          <p class="task-note">加密将生成新的密文文件并保留原件。解密时可指定目标路径；未指定时自动生成新文件名。</p>
+
+          <div class="primary-actions">
+            <button id="start" class="primary" type="button">开始批量任务</button>
+            <button id="cancel" class="danger-button" type="button" disabled>取消后续任务</button>
+          </div>
+        </section>
+      </section>
+
+      <section id="execution" class="execution-area" aria-labelledby="execution-title">
+        <div class="execution-heading">
+          <div class="section-heading">
+            <span class="step-number" aria-hidden="true">03</span>
+            <div>
+              <h3 id="execution-title">执行状态与结果</h3>
+              <p>任务状态会在此处实时更新</p>
+            </div>
+          </div>
+          <span id="progress-label" class="progress-label" aria-live="polite">等待任务</span>
+        </div>
+
+        <div class="progress-track" role="progressbar" aria-label="任务处理进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="progress-bar"></div>
+        </div>
+        <div id="job-id" class="job-id" aria-live="polite"></div>
+        <div id="task-result" class="result-message task-result" aria-live="polite">任务结果将在此显示</div>
+
+        <div class="pending-section">
+          <div class="pending-heading">
+            <div>
+              <h4>中断任务恢复</h4>
+              <p>未完成的任务可重新输入密码后恢复执行</p>
+            </div>
+            <button id="refresh-pending" class="secondary compact-button" type="button">刷新</button>
+          </div>
+          <div id="pending-jobs" class="pending-list" aria-live="polite">正在读取本地未完成任务…</div>
+        </div>
+
+        <details class="journal-details">
+          <summary>查看本地任务日志</summary>
+          <pre id="journal">选择任务后可读取持久化日志。</pre>
+        </details>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <span>审计部天津分部</span>
+      <span class="footer-note">文件在本机处理 · 请妥善保管密码</span>
+    </footer>
+  </div>
+
+  <dialog id="help-dialog" class="help-dialog" aria-labelledby="help-title">
+    <div class="dialog-header">
+      <div>
+        <p class="eyebrow">使用说明</p>
+        <h2 id="help-title">批量加解密帮助</h2>
+      </div>
+      <button id="help-close" class="icon-button" type="button" aria-label="关闭帮助">×</button>
+    </div>
+    <div class="dialog-content">
+      <p>按照“选择范围—设置任务—查看结果”的顺序操作即可。</p>
+      <ol class="help-steps">
+        <li><strong>选择处理范围</strong><span>通过文件或文件夹选择器添加路径，也可直接粘贴。扫描后可查看识别状态；未识别文件需要明确勾选确认。</span></li>
+        <li><strong>设置任务</strong><span>输入密码并选择批量加密或批量解密。加密生成新文件，不覆盖原件；解密可指定输出路径。</span></li>
+        <li><strong>执行与恢复</strong><span>开始任务后查看进度和结果。取消操作会停止后续文件；中断任务可在重新输入密码后恢复。</span></li>
+      </ol>
+      <div class="faq-section">
+        <h3>常见问题</h3>
+        <p><strong>为什么有文件未进入加密队列？</strong>先查看扫描结果；未识别文件需勾选确认后再生成预览。</p>
+        <p><strong>取消后会立即中断当前文件吗？</strong>不会。取消请求会在当前文件处理完成后生效。</p>
+        <p><strong>任务恢复时需要密码吗？</strong>需要重新输入密码；密码不会保存在本地任务日志中。</p>
+      </div>
+    </div>
+    <div class="dialog-actions">
+      <button id="help-replay" class="secondary" type="button">重看操作指引</button>
+      <button id="help-done" class="primary" type="button">知道了</button>
+    </div>
+  </dialog>
+
   <script src="app.js"></script>
 </body>
 </html>
