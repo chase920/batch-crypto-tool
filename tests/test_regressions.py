@@ -14,8 +14,8 @@ from core import crypto_core as cc  # noqa: E402
 TMP = tempfile.mkdtemp(prefix='benc-test-')
 
 
-def test_application_version_matches_v281_release():
-    assert app.VERSION == '2.8.1'
+def test_application_version_matches_v282_release():
+    assert app.VERSION == '2.8.2'
 
 
 def test_page_close_sends_authenticated_keepalive_shutdown_request():
