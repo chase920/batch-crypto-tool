@@ -1094,7 +1094,7 @@ def test_ui_keeps_classic_visual_identity_without_dense_admin_override():
         css = source.read()
     assert 'backdrop-filter:saturate(180%) blur(20px)' in css
     assert 'linear-gradient(135deg,var(--red),var(--red-deep))' in css
-    assert 'border-radius:20px' in css
+    assert '--radius:20px' in css
     assert '--space-7:48px' in css
     assert ':focus-visible' in css
 
