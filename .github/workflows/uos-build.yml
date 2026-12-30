@@ -112,7 +112,7 @@ jobs:
           Priority: optional
           Architecture: amd64
           Depends: libc6 (>= 2.17), libstdc++6
-          Maintainer: 审计部天津分部
+          Maintainer: 审计部天津分部 杨骁
           Description: 批量加解密工具
            UOS amd64 standalone desktop application.
           EOF
@@ -133,7 +133,7 @@ jobs:
           
           CSV/TSV/XLS/XLT/ET/ETT 加密后为 AES-256 ZIP，
           请使用支持 AES ZIP 的 7-Zip/其他兼容压缩软件输入密码解压。
-          开发者：审计部天津分部
+          开发者：审计部天津分部 杨骁
           EOF
           tar -czf "$GITHUB_WORKSPACE/batch-crypto-tool_2.8.1_UOS_amd64_portable.tar.gz" \
             -C "$GITHUB_WORKSPACE" uos-portable
@@ -171,7 +171,7 @@ jobs:
           name: 批量加解密工具 v2.8.1
           body: |
             批量加解密工具 2.8.1 双平台正式发行版。
-            开发者：审计部天津分部
+            开发者：审计部天津分部 杨骁
           files: |
             batch-crypto-tool_2.8.1_amd64.deb
             batch-crypto-tool_2.8.1_UOS_amd64_portable.tar.gz
