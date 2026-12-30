@@ -41,12 +41,12 @@
         <div class="card">
           <div class="card-head"><span class="step">1</span><div><h2>选择要加密的文件</h2><p>自查表 / 文件夹 / 直接选文件</p></div></div>
           <div class="card-body">
-            <div class="src-switch" id="srcSwitch">
-              <button class="src-btn sel" data-src="table" onclick="setSource('table')">
+            <div class="src-switch" id="srcSwitch" role="group" aria-label="加密文件来源">
+              <button class="src-btn sel" data-src="table" aria-pressed="true" onclick="setSource('table')">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h8"/></svg>自查表</button>
-              <button class="src-btn" data-src="folder" onclick="setSource('folder')">
+              <button class="src-btn" data-src="folder" aria-pressed="false" onclick="setSource('folder')">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 7a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>文件夹</button>
-              <button class="src-btn" data-src="files" onclick="setSource('files')">
+              <button class="src-btn" data-src="files" aria-pressed="false" onclick="setSource('files')">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 11v6M9 14h6"/></svg>选择文件</button>
             </div>
 
@@ -86,7 +86,7 @@
 
         <div class="card">
           <div class="card-head"><span class="step">2</span><div><h2>表格与路径设置</h2><p>标题自动匹配，固定列仅兜底 / 跨平台路径适配</p></div>
-            <button class="toggle-advanced" data-target="advTable"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button></div>
+            <button class="toggle-advanced" data-target="advTable" aria-expanded="false" aria-controls="advTable" aria-label="展开表格与路径设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button></div>
           <div class="card-body advanced" id="advTable">
             <div class="grid-2">
               <div class="field"><label>工作表序号</label><input type="number" id="sheetIndex" value="0" min="0"><small>从 0 开始</small></div>
@@ -114,7 +114,7 @@
             <div id="manualPwdBox">
               <div class="field"><label>加密密码 <span class="required">*</span></label>
                 <div class="pwd-wrap"><input type="password" id="password" placeholder="请输入加解密密码">
-                  <button class="eye" id="eyeBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+                  <button class="eye" id="eyeBtn" type="button" aria-label="显示加密密码" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
               </div>
             </div>
             <div id="singlePwdBox" class="hidden">
@@ -181,12 +181,12 @@
         <div class="card">
           <div class="card-head"><span class="step dec">1</span><div><h2>选择要解密的文件</h2><p>清单 / 拖拽 / 选文件 / 文件夹，智能识别加密</p></div></div>
           <div class="card-body">
-            <div class="src-switch" id="decSrcSwitch">
-              <button class="src-btn sel dec" data-src="list" onclick="setDecSource('list')">
+            <div class="src-switch" id="decSrcSwitch" role="group" aria-label="解密文件来源">
+              <button class="src-btn sel dec" data-src="list" aria-pressed="true" onclick="setDecSource('list')">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>密码清单</button>
-              <button class="src-btn dec" data-src="files" onclick="setDecSource('files')">
+              <button class="src-btn dec" data-src="files" aria-pressed="false" onclick="setDecSource('files')">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>拖文件</button>
-              <button class="src-btn dec" data-src="folder" onclick="setDecSource('folder')">
+              <button class="src-btn dec" data-src="folder" aria-pressed="false" onclick="setDecSource('folder')">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 7a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>文件夹</button>
             </div>
 
@@ -230,7 +230,7 @@
               <div class="strategy-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 7.5-2"/></svg>解密密码</div>
               <div class="field"><label>批量统一密码（同一密码时填这里，一键应用到全部）</label>
                 <div class="pwd-wrap"><input type="password" id="decPwd" placeholder="所有文件使用此密码（可选）">
-                  <button class="eye" id="eyeBtnDec" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+                  <button class="eye" id="eyeBtnDec" type="button" aria-label="显示解密密码" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
                 <button class="btn btn-ghost btn-sm btn-block" id="applyBatchPwd" onclick="applyBatchPwd()" style="margin-top:8px">将上方密码应用到全部文件</button>
               </div>
               <div class="note dec-note">若每个文件密码不同，可在右侧列表每行的<b>密码框</b>单独输入；清单导入的文件会自动带出匹配密码。</div>
@@ -240,7 +240,7 @@
 
         <div class="card">
           <div class="card-head"><span class="step dec">2</span><div><h2>路径设置（换电脑时）</h2><p>清单路径失效时用前缀替换适配</p></div>
-            <button class="toggle-advanced" data-target="advDecPath"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button></div>
+            <button class="toggle-advanced" data-target="advDecPath" aria-expanded="false" aria-controls="advDecPath" aria-label="展开解密路径设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button></div>
           <div class="card-body advanced" id="advDecPath">
             <div class="grid-2">
               <div class="field"><label>路径前缀 · 旧</label><input type="text" id="decOldPrefix" placeholder="清单中的旧路径前缀"></div>
