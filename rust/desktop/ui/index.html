@@ -177,7 +177,8 @@
     </footer>
   </div>
 
-  <dialog id="help-dialog" class="help-dialog" aria-labelledby="help-title">
+  <div id="help-overlay" class="dialog-overlay" hidden>
+  <section id="help-dialog" class="help-dialog" role="dialog" aria-modal="true" aria-labelledby="help-title" tabindex="-1">
     <div class="dialog-header">
       <div>
         <p class="eyebrow">使用说明</p>
@@ -203,7 +204,8 @@
       <button id="help-replay" class="secondary" type="button">重看操作指引</button>
       <button id="help-done" class="primary" type="button">知道了</button>
     </div>
-  </dialog>
+  </section>
+  </div>
 
   <script src="app.js"></script>
 </body>

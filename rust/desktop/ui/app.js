@@ -288,10 +288,59 @@ listen("batch-completed", async ({ payload }) => {
   }
 });
 
+const helpOverlay = el("help-overlay");
 const helpDialog = el("help-dialog");
-el("help-open").addEventListener("click", () => helpDialog.showModal());
-el("help-close").addEventListener("click", () => helpDialog.close());
-el("help-done").addEventListener("click", () => helpDialog.close());
+let helpReturnFocus = null;
+
+function openHelp() {
+  helpReturnFocus = document.activeElement;
+  helpOverlay.hidden = false;
+  document.body.classList.add("modal-open");
+  el("help-done").focus();
+}
+
+function closeHelp() {
+  helpOverlay.hidden = true;
+  document.body.classList.remove("modal-open");
+  if (helpReturnFocus && typeof helpReturnFocus.focus === "function") {
+    helpReturnFocus.focus();
+  }
+  helpReturnFocus = null;
+}
+
+el("help-open").addEventListener("click", openHelp);
+el("help-close").addEventListener("click", closeHelp);
+el("help-done").addEventListener("click", closeHelp);
+helpOverlay.addEventListener("click", (event) => {
+  if (event.target === helpOverlay) closeHelp();
+});
+
+document.addEventListener("keydown", (event) => {
+  if (helpOverlay.hidden) return;
+  if (event.key === "Escape") {
+    event.preventDefault();
+    closeHelp();
+    return;
+  }
+  if (event.key !== "Tab") return;
+  const focusable = Array.from(helpDialog.querySelectorAll(
+    'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+  )).filter((node) => node.getClientRects().length > 0);
+  if (!focusable.length) {
+    event.preventDefault();
+    helpDialog.focus();
+    return;
+  }
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+});
 
 const guideBanner = el("guide-banner");
 const guideSteps = [
@@ -369,7 +418,7 @@ el("guide-next").addEventListener("click", () => {
 el("guide-skip").addEventListener("click", endGuide);
 
 el("help-replay").addEventListener("click", () => {
-  helpDialog.close();
+  closeHelp();
   startGuide();
 });
 
