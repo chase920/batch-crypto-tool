@@ -77,7 +77,8 @@ function bindEvents() {
   $('tabEnc').parentElement.addEventListener('keydown', e => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
     e.preventDefault();
-    const next = e.key === 'Home' || e.key === 'ArrowLeft' ? 'enc' : 'dec';
+    const next = e.key === 'Home' ? 'enc' : e.key === 'End' ? 'dec'
+      : (e.target.id === 'tabEnc' ? 'dec' : 'enc');
     switchMode(next); $('tab' + (next === 'enc' ? 'Enc' : 'Dec')).focus();
   });
 
