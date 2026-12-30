@@ -34,22 +34,28 @@
   --shadow-sm:0 1px 2px rgba(0,0,0,.04),0 2px 8px rgba(0,0,0,.03);
   --shadow:0 1px 2px rgba(0,0,0,.04),0 12px 34px rgba(0,0,0,.06);
   --shadow-lg:0 8px 24px rgba(0,0,0,.10),0 24px 64px rgba(0,0,0,.10);
+  /* 统一设计节奏：4px 基准，组件圆角随层级递增 */
+  --space-1:4px; --space-2:8px; --space-3:12px;
+  --space-4:16px; --space-5:24px; --space-6:32px; --space-7:48px;
+  --radius-control:9px; --radius-inner:12px; --radius-card:20px; --radius-dialog:24px;
+  --font-body:16px; --font-title:22px; --font-section:16px;
+  --font-control:15px; --font-secondary:13px; --font-caption:12px;
 }
 
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{scroll-behavior:smooth}
 body{
-  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans SC","PingFang SC","Hiragino Sans GB",sans-serif;
   color:var(--ink);
   background:
     radial-gradient(1100px 520px at 8% -8%,rgba(196,18,48,.055),transparent 60%),
     radial-gradient(900px 480px at 100% 0%,rgba(176,141,87,.10),transparent 58%),
     linear-gradient(180deg,#FBFBFD 0%,var(--bg) 42%,#F2F2F6 100%);
   background-attachment:fixed;
-  min-height:100vh;line-height:1.55;font-size:16px;
+  min-height:100vh;line-height:1.58;font-size:var(--font-body);font-optical-sizing:auto;
   -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
 }
-button,input{font-family:inherit}
+button,input,select,textarea{font-family:inherit;font-size:inherit}
 
 /* ---------------- 顶部导航 ---------------- */
 .topbar{
@@ -397,4 +403,56 @@ tbody tr:last-child td{border-bottom:none}
   .stats{grid-template-columns:repeat(2,1fr);gap:10px}
   .tab{padding:10px 18px}
   .grid-2{grid-template-columns:1fr}
+}
+
+
+/* ==========================================================================
+   字体与控件校准 · Windows / UOS / macOS
+   以旧版视觉为基底，统一字号梯度、字重和行高，避免组件各自缩放。
+   ========================================================================== */
+html { font-size: 16px; }
+body { font-size: var(--font-body); line-height: 1.58; letter-spacing: 0; }
+.brand h1 { font-size: var(--font-title); font-weight: 700; line-height: 1.25; }
+.brand p { font-size: var(--font-secondary); line-height: 1.45; }
+.badge { font-size: var(--font-secondary); font-weight: 500; }
+.tab { font-size: var(--font-control); font-weight: 600; }
+.card-head h2 { font-size: var(--font-section); font-weight: 650; line-height: 1.4; }
+.card-head p { font-size: var(--font-secondary); line-height: 1.45; }
+.drop strong { font-size: var(--font-control); font-weight: 600; line-height: 1.45; }
+.drop span { font-size: var(--font-secondary); line-height: 1.5; }
+.src-btn { font-size: 14px; font-weight: 600; }
+.field label { font-size: 14px; font-weight: 600; line-height: 1.45; }
+.field input[type=text], .field input[type=password], .field input[type=number],
+.field select, .field textarea { font-size: var(--font-control); line-height: 1.4; }
+.field small { font-size: 12px; line-height: 1.5; }
+.radio-card .rc-title { font-size: 15px; font-weight: 600; line-height: 1.4; }
+.radio-card .rc-desc { font-size: 12.5px; line-height: 1.5; }
+.btn { font-size: 15px; font-weight: 600; letter-spacing: 0; }
+.btn-sm { font-size: 13px; }
+.stat-val { font-size: 28px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.stat-lbl { font-size: 12.5px; line-height: 1.4; }
+.progress-head { font-size: 14px; line-height: 1.4; }
+.progress-current { font-size: 13px; line-height: 1.5; }
+.list-head h3 { font-size: 16px; font-weight: 650; }
+.list-count { font-size: 12.5px; }
+table { font-size: 14px; line-height: 1.5; }
+thead th { font-size: 12px; font-weight: 600; letter-spacing: 0; }
+tbody td { font-size: 13.5px; line-height: 1.5; }
+.fname { font-weight: 600; }
+.path-cell, .pwd-cell { font-size: 12.5px; }
+.tag { font-size: 12px; font-weight: 600; }
+.log-body { font-size: 12.5px; line-height: 1.7; }
+.note, .hint { font-size: 13px; line-height: 1.65; }
+.modal h3 { font-size: 20px; font-weight: 700; line-height: 1.35; }
+.modal p { font-size: 15px; line-height: 1.7; }
+.toast { font-size: 15px; }
+:focus-visible { outline: 3px solid rgba(196,18,48,.30); outline-offset: 2px; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  box-shadow: 0 0 0 3px rgba(196,18,48,.16);
+}
+@media (max-width: 640px) {
+  body { font-size: 15px; }
+  .brand h1 { font-size: 19px; }
+  .card-head h2 { font-size: 15.5px; }
+  .btn { font-size: 14px; }
 }

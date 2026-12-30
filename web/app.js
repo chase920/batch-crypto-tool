@@ -67,12 +67,59 @@ function bindEvents() {
   document.querySelectorAll('.toggle-advanced').forEach(btn => {
     btn.addEventListener('click', () => {
       const t = $(btn.dataset.target);
-      btn.classList.toggle('open'); t.classList.toggle('open');
+      const expanded = btn.getAttribute('aria-expanded') !== 'true';
+      btn.classList.toggle('open', expanded); t.classList.toggle('open', expanded);
+      btn.setAttribute('aria-expanded', String(expanded));
+      btn.setAttribute('aria-label', expanded ? '收起设置' : '展开设置');
     });
+  });
+
+  $('tabEnc').parentElement.addEventListener('keydown', e => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    const next = e.key === 'Home' ? 'enc' : e.key === 'End' ? 'dec'
+      : (e.target.id === 'tabEnc' ? 'dec' : 'enc');
+    switchMode(next); $('tab' + (next === 'enc' ? 'Enc' : 'Dec')).focus();
   });
 
   $('modalCancel').addEventListener('click', () => closeModal(false));
   $('modalConfirm').addEventListener('click', () => closeModal(true));
+
+  document.querySelectorAll('.radio-row[role="radiogroup"]').forEach(group => {
+    group.querySelectorAll('[role="radio"]').forEach(card => {
+      card.addEventListener('keydown', e => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        setPwdMode(card.id === 'rcManual' ? 'manual' : card.id === 'rcSingle' ? 'single' : 'random');
+      });
+    });
+    group.addEventListener('keydown', e => {
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
+      const modes = ['manual', 'single', 'random'];
+      const current = modes.findIndex(mode => $('rc' + mode.charAt(0).toUpperCase() + mode.slice(1)).getAttribute('aria-checked') === 'true');
+      const next = e.key === 'Home' ? 0 : e.key === 'End' ? modes.length - 1
+        : (current + (['ArrowRight', 'ArrowDown'].includes(e.key) ? 1 : -1) + modes.length) % modes.length;
+      e.preventDefault();
+      setPwdMode(modes[next]);
+      $('rc' + modes[next].charAt(0).toUpperCase() + modes[next].slice(1)).focus();
+    });
+  });
+
+  document.addEventListener('keydown', e => {
+    if (!$('modalOverlay').classList.contains('show')) return;
+    if (e.key === 'Escape' && $('modalCancel').style.display !== 'none') {
+      e.preventDefault(); closeModal(false); return;
+    }
+    if (e.key !== 'Tab') return;
+    const cancel = $('modalCancel'), confirm = $('modalConfirm');
+    const first = cancel.style.display === 'none' ? confirm : cancel;
+    const last = confirm;
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault(); last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault(); first.focus();
+    }
+  });
 }
 
 function bindDropZone(zone, cb, overClass) {
@@ -91,7 +138,13 @@ function startHeartbeat() {
 }
 
 /* ---------------- 工具 ---------------- */
-function toggleEye(id) { const i = $(id); i.type = i.type === 'password' ? 'text' : 'password'; }
+function toggleEye(id) {
+  const input = $(id), button = $(id === 'password' ? 'eyeBtn' : 'eyeBtnDec');
+  const visible = input.type === 'password';
+  input.type = visible ? 'text' : 'password';
+  button.setAttribute('aria-pressed', String(visible));
+  button.setAttribute('aria-label', (visible ? '隐藏' : '显示') + (id === 'password' ? '加密密码' : '解密密码'));
+}
 function escapeHtml(s) { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
 const BENC_TOKEN = (document.querySelector('meta[name="benc-token"]') || {}).content || '';
 function authHeaders(extra) { return Object.assign({ 'X-Benc-Token': BENC_TOKEN }, extra || {}); }
@@ -125,12 +178,23 @@ function switchMode(m) {
   $('decPanel').classList.toggle('hidden', isEnc);
   $('tabEnc').className = 'tab ' + (isEnc ? 'active-enc' : '');
   $('tabDec').className = 'tab ' + (isEnc ? '' : 'active-dec');
+  $('tabEnc').setAttribute('aria-selected', String(isEnc));
+  $('tabDec').setAttribute('aria-selected', String(!isEnc));
+  $('tabEnc').tabIndex = isEnc ? 0 : -1;
+  $('tabDec').tabIndex = isEnc ? -1 : 0;
+  $('encPanel').hidden = !isEnc;
+  $('decPanel').hidden = isEnc;
 }
 function setPwdMode(m) {
   pwdMode = m;
   $('rcManual').classList.toggle('sel', m === 'manual');
   $('rcSingle').classList.toggle('sel', m === 'single');
   $('rcRandom').classList.toggle('sel', m === 'random');
+  ['manual', 'single', 'random'].forEach(mode => {
+    const card = $('rc' + mode.charAt(0).toUpperCase() + mode.slice(1));
+    card.setAttribute('aria-checked', String(m === mode));
+    card.tabIndex = m === mode ? 0 : -1;
+  });
   $('manualPwdBox').classList.toggle('hidden', m !== 'manual');
   $('singlePwdBox').classList.toggle('hidden', m !== 'single');
   $('randomPwdBox').classList.toggle('hidden', m !== 'random');
@@ -145,12 +209,19 @@ function showModal(title, desc, confirmText, cancelText, opts) {
   $('modalCancel').textContent = cancelText || '取消';
   $('modalCancel').style.display = opts.noCancel ? 'none' : '';
   $('modalIcon').className = 'modal-icon ' + (opts.danger ? 'danger' : (opts.success ? 'success' : ''));
+  _modalReturnFocus = document.activeElement;
   $('modalOverlay').classList.add('show');
+  const confirm = $('modalConfirm');
+  if (confirm && confirm.offsetParent !== null) confirm.focus();
+  else $('modalOverlay').querySelector('[role="dialog"]').focus();
   return new Promise(resolve => { modalResolve = resolve; });
 }
+let _modalReturnFocus = null;
 function closeModal(result) {
   $('modalOverlay').classList.remove('show');
   if (modalResolve) { modalResolve(result); modalResolve = null; }
+  if (_modalReturnFocus && typeof _modalReturnFocus.focus === 'function') _modalReturnFocus.focus();
+  _modalReturnFocus = null;
 }
 function fileToBase64(file) {
   return new Promise((resolve, reject) => {
@@ -190,7 +261,10 @@ function getDecConfig() {
    ============================================================ */
 function setSource(src) {
   fileSource = src;
-  document.querySelectorAll('#srcSwitch .src-btn').forEach(b => b.classList.toggle('sel', b.dataset.src === src));
+  document.querySelectorAll('#srcSwitch .src-btn').forEach(b => {
+    const selected = b.dataset.src === src;
+    b.classList.toggle('sel', selected); b.setAttribute('aria-pressed', String(selected));
+  });
   $('srcTable').classList.toggle('hidden', src !== 'table');
   $('srcFolder').classList.toggle('hidden', src !== 'folder');
   $('srcFiles').classList.toggle('hidden', src !== 'files');
@@ -363,7 +437,10 @@ function hasSinglePwd() {
    ============================================================ */
 function setDecSource(src) {
   decSource = src;
-  document.querySelectorAll('#decSrcSwitch .src-btn').forEach(b => b.classList.toggle('sel', b.dataset.src === src));
+  document.querySelectorAll('#decSrcSwitch .src-btn').forEach(b => {
+    const selected = b.dataset.src === src;
+    b.classList.toggle('sel', selected); b.setAttribute('aria-pressed', String(selected));
+  });
   $('decSrcList').classList.toggle('hidden', src !== 'list');
   $('decSrcFiles').classList.toggle('hidden', src !== 'files');
   $('decSrcFolder').classList.toggle('hidden', src !== 'folder');
@@ -526,10 +603,10 @@ function confirmRun(mode) {
 
 let _runStarting = false;
 async function runTask(mode, list, resetKeylist = null) {
-  if (_runStarting) return;
+  if (_runStarting) return false;
   _runStarting = true;
   $('encryptBtn').disabled = true; $('decryptBtn').disabled = true;
-  try { await _runTaskInner(mode, list, resetKeylist); }
+  try { return await _runTaskInner(mode, list, resetKeylist); }
   finally { _runStarting = false; }
 }
 async function _runTaskInner(mode, list, resetKeylist = null) {
@@ -566,21 +643,42 @@ async function _runTaskInner(mode, list, resetKeylist = null) {
       $('decryptBtn').disabled = true; $('decStopBtn').style.display = '';
     }
     setStatus(mode === 'encrypt' ? '正在加密' : '正在解密', 'busy');
-  } catch (err) { addLog(`启动失败：${err.message}`, 'error'); alert(`启动失败：${err.message}`); }
+    return true;
+  } catch (err) {
+    // 启动请求失败时恢复操作按钮，避免界面永久停留在禁用状态。
+    $('encryptBtn').disabled = parsedRows.length === 0;
+    $('decryptBtn').disabled = decRows.length === 0;
+    $('stopBtn').style.display = 'none';
+    $('decStopBtn').style.display = 'none';
+    setStatus('启动失败', 'ready');
+    addLog(`启动失败：${err.message}`, 'error');
+    alert(`启动失败：${err.message}`);
+    return false;
+  }
 }
 
 async function encryptOne(idx) {
   const r = parsedRows[idx];
   if (pwdMode === 'manual' && !$('password').value && !r.pwd) { alert('请输入加密密码'); return; }
   r.status = 'run'; renderEncTable();
-  await runTask('encrypt', [{ ...r }], false);
+  const started = await runTask('encrypt', [{ ...r }], false);
+  if (!started) {
+    r.status = r.encrypted ? 'skip' : 'wait';
+    renderEncTable();
+    return;
+  }
   pendingEncIndex = idx;
 }
 async function decryptOne(idx) {
   const r = decRows[idx];
   if (!r.pwd && !$('decPwd').value) { alert('请输入该文件的解密密码'); return; }
   r.status = 'run'; renderDecTable();
-  await runTask('decrypt', [{ ...r, pwd: r.pwd || $('decPwd').value }], false);
+  const started = await runTask('decrypt', [{ ...r, pwd: r.pwd || $('decPwd').value }], false);
+  if (!started) {
+    r.status = 'wait';
+    renderDecTable();
+    return;
+  }
   pendingDecIndex = idx;
 }
 let pendingEncIndex = null, pendingDecIndex = null;

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-批量加解密工具 - 后端服务（开发者：审计部天津分部）
+批量加解密工具 - 后端服务（开发者：审计部天津分部 杨骁）
 ==============================================
 纯本地运行，不联网、不上传。本地 HTTP 服务为 Web 界面提供 API。
 关闭浏览器标签后，心跳超时自动退出。
@@ -62,7 +62,7 @@ from core import crypto_core  # noqa: E402
 
 PORT = int(os.environ.get('BENC_PORT', '8765'))
 WEB_DIR = os.path.join(BASE_DIR, 'web')
-VERSION = '2.8.0'
+VERSION = '2.8.2'
 
 TASK = {
     'running': False, 'finished': False, 'mode': None, 'total': 0,
@@ -1738,7 +1738,7 @@ def main():
     url = 'http://127.0.0.1:%d/' % port
     print('========================================================')
     print('  批量加解密工具 已启动（v%s）' % VERSION)
-    print('  开发者：审计部天津分部')
+    print('  开发者：审计部天津分部 杨骁')
     print('  访问地址：%s' % url)
     print('  本工具完全离线运行，数据不会离开本机。')
     print('  关闭浏览器后工具将自动退出。')

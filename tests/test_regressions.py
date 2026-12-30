@@ -14,6 +14,10 @@ from core import crypto_core as cc  # noqa: E402
 TMP = tempfile.mkdtemp(prefix='benc-test-')
 
 
+def test_application_version_matches_v282_release():
+    assert app.VERSION == '2.8.2'
+
+
 def test_page_close_sends_authenticated_keepalive_shutdown_request():
     # sendBeacon 不能附加 X-Benc-Token，会被后端拒绝；卸载请求必须带认证头。
     js_path = os.path.join(app.WEB_DIR, 'app.js')
@@ -960,6 +964,153 @@ def test_tar_archive_duplicate_member_names_roundtrip():
         values = [restored.extractfile(member).read() for member in members]
     assert [m.name for m in members] == ['duplicate.txt', 'duplicate.txt']
     assert values == [b'first-version', b'second-version']
+
+
+def _read_ui_sources():
+    with open(os.path.join(app.WEB_DIR, 'index.html'), encoding='utf-8') as source:
+        html = source.read()
+    with open(os.path.join(app.WEB_DIR, 'app.js'), encoding='utf-8') as source:
+        js = source.read()
+    return html, js
+
+
+def test_ui_failed_task_start_restores_action_buttons():
+    _, js = _read_ui_sources()
+    assert "catch (err) {" in js
+    assert "$('encryptBtn').disabled = parsedRows.length === 0" in js
+    assert "$('decryptBtn').disabled = decRows.length === 0" in js
+    assert "$('stopBtn').style.display = 'none'" in js
+    assert "$('decStopBtn').style.display = 'none'" in js
+
+
+def test_ui_batch_actions_are_gated_until_files_are_loaded():
+    html, js = _read_ui_sources()
+    assert 'id="encryptBtn" disabled' in html
+    assert 'id="decryptBtn" disabled' in html
+    assert "$('encryptBtn').disabled = !has" in js
+    assert "$('decryptBtn').disabled = decRows.length === 0" in js
+
+
+def test_ui_file_inputs_are_bound_for_both_workflows():
+    html, js = _read_ui_sources()
+    for control in ('excelFile', 'multiFiles', 'listFile', 'decMultiFiles', 'decDirInput'):
+        assert f'id="{control}"' in html
+        assert f"$('{control}')" in js
+    assert "bindDropZone(zone" in js
+    assert "bindDropZone(dmz" in js
+
+
+def test_ui_stop_action_requires_confirmation():
+    _, js = _read_ui_sources()
+    assert "function stopTask()" in js
+    assert "showModal('停止任务'" in js
+    assert "if (ok) api('/api/stop', {})" in js
+
+
+def test_ui_mode_tabs_expose_and_update_accessible_selection():
+    html, js = _read_ui_sources()
+    assert 'role="tablist"' in html
+    assert 'id="tabEnc" role="tab" aria-selected="true"' in html
+    assert 'id="tabDec" role="tab" aria-selected="false"' in html
+    assert 'role="tabpanel" aria-labelledby="tabEnc"' in html
+    assert 'role="tabpanel" aria-labelledby="tabDec"' in html
+    assert "$('tabEnc').setAttribute('aria-selected', String(isEnc))" in js
+    assert "$('tabDec').setAttribute('aria-selected', String(!isEnc))" in js
+    assert "$('decPanel').hidden = isEnc" in js
+    assert "['ArrowLeft', 'ArrowRight', 'Home', 'End']" in js
+    assert "e.target.id === 'tabEnc' ? 'dec' : 'enc'" in js
+
+
+def test_ui_password_modes_are_keyboard_operable_radio_group():
+    html, js = _read_ui_sources()
+    assert 'role="radiogroup" aria-label="加密密码模式"' in html
+    for control in ('rcManual', 'rcSingle', 'rcRandom'):
+        assert f'id="{control}" role="radio"' in html
+    assert "group.addEventListener('keydown'" in js
+    assert "card.addEventListener('keydown'" in js
+    assert "setPwdMode(modes[next])" in js
+    assert "card.tabIndex = m === mode ? 0 : -1" in js
+
+
+def test_ui_source_switches_keep_pressed_state_in_sync():
+    html, js = _read_ui_sources()
+    assert 'id="srcSwitch" role="group"' in html
+    assert 'id="decSrcSwitch" role="group"' in html
+    assert 'aria-pressed="true"' in html
+    assert "b.setAttribute('aria-pressed', String(selected))" in js
+    assert "function setSource(src)" in js
+    assert "function setDecSource(src)" in js
+
+
+def test_ui_confirmation_dialog_supports_focus_return_and_escape():
+    html, js = _read_ui_sources()
+    assert 'role="dialog" aria-modal="true"' in html
+    assert 'aria-labelledby="modalTitle" aria-describedby="modalDesc"' in html
+    assert "_modalReturnFocus = document.activeElement" in js
+    assert "_modalReturnFocus.focus()" in js
+    assert "e.key === 'Escape'" in js
+    assert "e.key !== 'Tab'" in js
+
+
+def test_ui_password_visibility_controls_have_accessible_state():
+    html, js = _read_ui_sources()
+    assert 'id="eyeBtn" type="button" aria-label="显示加密密码"' in html
+    assert 'id="eyeBtnDec" type="button" aria-label="显示解密密码"' in html
+    assert "button.setAttribute('aria-pressed', String(visible))" in js
+    assert "button.setAttribute('aria-label'" in js
+
+
+def test_ui_advanced_sections_expose_expanded_state():
+    html, js = _read_ui_sources()
+    assert 'data-target="advTable" aria-expanded="false" aria-controls="advTable"' in html
+    assert 'data-target="advDecPath" aria-expanded="false" aria-controls="advDecPath"' in html
+    assert "btn.setAttribute('aria-expanded', String(expanded))" in js
+
+
+def test_ui_literal_element_references_resolve_in_html():
+    import re
+    html, js = _read_ui_sources()
+    ids = set(re.findall('id="([^"]+)"', html))
+    refs = {match[1] for match in re.findall(r"""\$\(\s*(['"])([^'"]+)\1\s*\)""", js)}
+    missing = sorted(refs - ids)
+    assert not missing, 'UI references missing element IDs: ' + ', '.join(missing)
+
+
+def test_ui_typography_uses_platform_aware_font_stack_and_consistent_scale():
+    with open(os.path.join(app.WEB_DIR, 'style.css'), encoding='utf-8') as source:
+        css = source.read()
+    assert '"Segoe UI"' in css
+    assert '"Microsoft YaHei UI"' in css
+    assert '"Noto Sans CJK SC"' in css
+    assert '--font-body:16px' in css
+    assert '--font-control:15px' in css
+    assert 'font-size:var(--font-body)' in css
+    assert 'Python 版统一设计规范 · 2026' not in css
+    assert '.brand h1 { font-size: var(--font-title)' in css
+
+
+def test_ui_keeps_classic_visual_identity_without_dense_admin_override():
+    with open(os.path.join(app.WEB_DIR, 'style.css'), encoding='utf-8') as source:
+        css = source.read()
+    assert 'backdrop-filter:saturate(180%) blur(20px)' in css
+    assert 'linear-gradient(135deg,var(--red),var(--red-deep))' in css
+    assert '--radius:20px' in css
+    assert '--space-7:48px' in css
+    assert ':focus-visible' in css
+
+
+def test_developer_attribution_is_consistent_across_application_surfaces():
+    html, _ = _read_ui_sources()
+    with open(os.path.join(os.path.dirname(app.__file__), 'app.py'), encoding='utf-8') as source:
+        backend = source.read()
+    assert '开发者：审计部天津分部 杨骁</footer>' in html
+    assert "print('  开发者：审计部天津分部 杨骁')" in backend
+    assert '后端服务（开发者：审计部天津分部 杨骁）' in backend
+    root = os.path.dirname(app.__file__)
+    for workflow in ('windows-build.yml', 'uos-build.yml'):
+        with open(os.path.join(root, '.github', 'workflows', workflow), encoding='utf-8') as source:
+            text = source.read()
+        assert '审计部天津分部 杨骁' in text
 
 
 if __name__ == '__main__':

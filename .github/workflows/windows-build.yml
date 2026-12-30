@@ -11,7 +11,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: release-v2.8.1-windows
+  group: release-v2.8.2-windows
   cancel-in-progress: false
 
 jobs:
@@ -97,12 +97,12 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.8.1
+          tag_name: v2.8.2
           target_commitish: main
-          name: 批量加解密工具 v2.8.1
+          name: 批量加解密工具 v2.8.2
           body: |
-            批量加解密工具 2.8.1 双平台正式发行版。
-            开发者：审计部天津分部
+            批量加解密工具 2.8.2 双平台正式发行版。
+            开发者：审计部天津分部 杨骁
           files: dist/批量加解密工具.exe
           fail_on_unmatched_files: true
           make_latest: true
