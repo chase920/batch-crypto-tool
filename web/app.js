@@ -67,14 +67,31 @@ function bindEvents() {
   document.querySelectorAll('.toggle-advanced').forEach(btn => {
     btn.addEventListener('click', () => {
       const t = $(btn.dataset.target);
-      btn.classList.toggle('open'); t.classList.toggle('open');
+      const expanded = btn.getAttribute('aria-expanded') !== 'true';
+      btn.classList.toggle('open', expanded); t.classList.toggle('open', expanded);
+      btn.setAttribute('aria-expanded', String(expanded));
+      btn.setAttribute('aria-label', expanded ? '收起设置' : '展开设置');
     });
+  });
+
+  $('tabEnc').parentElement.addEventListener('keydown', e => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    const next = e.key === 'Home' || e.key === 'ArrowLeft' ? 'enc' : 'dec';
+    switchMode(next); $('tab' + (next === 'enc' ? 'Enc' : 'Dec')).focus();
   });
 
   $('modalCancel').addEventListener('click', () => closeModal(false));
   $('modalConfirm').addEventListener('click', () => closeModal(true));
 
   document.querySelectorAll('.radio-row[role="radiogroup"]').forEach(group => {
+    group.querySelectorAll('[role="radio"]').forEach(card => {
+      card.addEventListener('keydown', e => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        setPwdMode(card.id === 'rcManual' ? 'manual' : card.id === 'rcSingle' ? 'single' : 'random');
+      });
+    });
     group.addEventListener('keydown', e => {
       if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
       const modes = ['manual', 'single', 'random'];
@@ -120,7 +137,13 @@ function startHeartbeat() {
 }
 
 /* ---------------- 工具 ---------------- */
-function toggleEye(id) { const i = $(id); i.type = i.type === 'password' ? 'text' : 'password'; }
+function toggleEye(id) {
+  const input = $(id), button = $(id === 'password' ? 'eyeBtn' : 'eyeBtnDec');
+  const visible = input.type === 'password';
+  input.type = visible ? 'text' : 'password';
+  button.setAttribute('aria-pressed', String(visible));
+  button.setAttribute('aria-label', (visible ? '隐藏' : '显示') + (id === 'password' ? '加密密码' : '解密密码'));
+}
 function escapeHtml(s) { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
 const BENC_TOKEN = (document.querySelector('meta[name="benc-token"]') || {}).content || '';
 function authHeaders(extra) { return Object.assign({ 'X-Benc-Token': BENC_TOKEN }, extra || {}); }
@@ -237,7 +260,10 @@ function getDecConfig() {
    ============================================================ */
 function setSource(src) {
   fileSource = src;
-  document.querySelectorAll('#srcSwitch .src-btn').forEach(b => b.classList.toggle('sel', b.dataset.src === src));
+  document.querySelectorAll('#srcSwitch .src-btn').forEach(b => {
+    const selected = b.dataset.src === src;
+    b.classList.toggle('sel', selected); b.setAttribute('aria-pressed', String(selected));
+  });
   $('srcTable').classList.toggle('hidden', src !== 'table');
   $('srcFolder').classList.toggle('hidden', src !== 'folder');
   $('srcFiles').classList.toggle('hidden', src !== 'files');
@@ -410,7 +436,10 @@ function hasSinglePwd() {
    ============================================================ */
 function setDecSource(src) {
   decSource = src;
-  document.querySelectorAll('#decSrcSwitch .src-btn').forEach(b => b.classList.toggle('sel', b.dataset.src === src));
+  document.querySelectorAll('#decSrcSwitch .src-btn').forEach(b => {
+    const selected = b.dataset.src === src;
+    b.classList.toggle('sel', selected); b.setAttribute('aria-pressed', String(selected));
+  });
   $('decSrcList').classList.toggle('hidden', src !== 'list');
   $('decSrcFiles').classList.toggle('hidden', src !== 'files');
   $('decSrcFolder').classList.toggle('hidden', src !== 'folder');
