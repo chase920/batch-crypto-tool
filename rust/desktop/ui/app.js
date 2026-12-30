@@ -177,6 +177,19 @@ actionTrigger.addEventListener("click", () => {
   }
 });
 
+actionTrigger.addEventListener("keydown", (event) => {
+  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+  event.preventDefault();
+  if (actionMenu.hidden) {
+    actionMenu.hidden = false;
+    actionTrigger.setAttribute("aria-expanded", "true");
+  }
+  const options = Array.from(actionMenu.querySelectorAll('[role="option"]'));
+  const selectedIndex = options.findIndex((option) => option.getAttribute("aria-selected") === "true");
+  const targetIndex = event.key === "ArrowUp" ? options.length - 1 : Math.max(0, selectedIndex);
+  if (options[targetIndex]) options[targetIndex].focus();
+});
+
 actionMenu.addEventListener("click", (event) => {
   const option = event.target.closest("[data-value]");
   if (option) selectAction(option.dataset.value);
