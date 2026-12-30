@@ -27,15 +27,15 @@
 
 <div class="shell">
   <!-- 分段控件（iOS/macOS Segmented Control） -->
-  <div class="tabs" role="tablist">
-    <button class="tab active-enc" id="tabEnc" onclick="switchMode('enc')">
+  <div class="tabs" role="tablist" aria-label="加密解密模式">
+    <button class="tab active-enc" id="tabEnc" role="tab" aria-selected="true" aria-controls="encPanel" tabindex="0" onclick="switchMode('enc')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>批量加密</button>
-    <button class="tab" id="tabDec" onclick="switchMode('dec')">
+    <button class="tab" id="tabDec" role="tab" aria-selected="false" aria-controls="decPanel" tabindex="-1" onclick="switchMode('dec')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 7.5-2"/></svg>批量解密</button>
   </div>
 
   <!-- ==================== 加密模式 ==================== -->
-  <div id="encPanel">
+  <div id="encPanel" role="tabpanel" aria-labelledby="tabEnc">
     <div class="layout">
       <section class="panel panel-ops">
         <div class="card">
@@ -106,10 +106,10 @@
         <div class="card card-accent">
           <div class="card-head"><span class="step">3</span><div><h2>密码与加密设置</h2><p>统一 / 随机 / 单文件独立密码</p></div></div>
           <div class="card-body">
-            <div class="radio-row">
-              <div class="radio-card sel" id="rcManual" onclick="setPwdMode('manual')"><div class="rc-title"><span class="rc-dot"></span>统一密码</div><div class="rc-desc">所有文件共用一个密码</div></div>
-              <div class="radio-card" id="rcSingle" onclick="setPwdMode('single')"><div class="rc-title"><span class="rc-dot"></span>单独密码</div><div class="rc-desc">每个文件单独设密码</div></div>
-              <div class="radio-card" id="rcRandom" onclick="setPwdMode('random')"><div class="rc-title"><span class="rc-dot"></span>随机密码</div><div class="rc-desc">自动生成强密码</div></div>
+            <div class="radio-row" role="radiogroup" aria-label="加密密码模式">
+              <div class="radio-card sel" id="rcManual" role="radio" aria-checked="true" tabindex="0" onclick="setPwdMode('manual')"><div class="rc-title"><span class="rc-dot"></span>统一密码</div><div class="rc-desc">所有文件共用一个密码</div></div>
+              <div class="radio-card" id="rcSingle" role="radio" aria-checked="false" tabindex="-1" onclick="setPwdMode('single')"><div class="rc-title"><span class="rc-dot"></span>单独密码</div><div class="rc-desc">每个文件单独设密码</div></div>
+              <div class="radio-card" id="rcRandom" role="radio" aria-checked="false" tabindex="-1" onclick="setPwdMode('random')"><div class="rc-title"><span class="rc-dot"></span>随机密码</div><div class="rc-desc">自动生成强密码</div></div>
             </div>
             <div id="manualPwdBox">
               <div class="field"><label>加密密码 <span class="required">*</span></label>
@@ -175,7 +175,7 @@
   </div>
 
   <!-- ==================== 解密模式 ==================== -->
-  <div id="decPanel" class="hidden">
+  <div id="decPanel" class="hidden" role="tabpanel" aria-labelledby="tabDec" hidden>
     <div class="layout">
       <section class="panel panel-ops">
         <div class="card">
@@ -301,7 +301,7 @@
 
 <!-- 确认弹窗 -->
 <div class="modal-overlay" id="modalOverlay">
-  <div class="modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" aria-describedby="modalDesc" tabindex="-1">
     <div class="modal-icon" id="modalIcon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01"/><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg></div>
     <h3 id="modalTitle">确认操作</h3><p id="modalDesc"></p>
     <div class="modal-actions"><button class="btn btn-ghost" id="modalCancel">取消</button><button class="btn btn-primary" id="modalConfirm">确认</button></div>
