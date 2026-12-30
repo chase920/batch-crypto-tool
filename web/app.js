@@ -603,10 +603,10 @@ function confirmRun(mode) {
 
 let _runStarting = false;
 async function runTask(mode, list, resetKeylist = null) {
-  if (_runStarting) return;
+  if (_runStarting) return false;
   _runStarting = true;
   $('encryptBtn').disabled = true; $('decryptBtn').disabled = true;
-  try { await _runTaskInner(mode, list, resetKeylist); }
+  try { return await _runTaskInner(mode, list, resetKeylist); }
   finally { _runStarting = false; }
 }
 async function _runTaskInner(mode, list, resetKeylist = null) {
@@ -643,15 +643,17 @@ async function _runTaskInner(mode, list, resetKeylist = null) {
       $('decryptBtn').disabled = true; $('decStopBtn').style.display = '';
     }
     setStatus(mode === 'encrypt' ? '正在加密' : '正在解密', 'busy');
+    return true;
   } catch (err) {
     // 启动请求失败时恢复操作按钮，避免界面永久停留在禁用状态。
     $('encryptBtn').disabled = parsedRows.length === 0;
     $('decryptBtn').disabled = decRows.length === 0;
     $('stopBtn').style.display = 'none';
     $('decStopBtn').style.display = 'none';
-    setStatus('启动失败', 'busy');
+    setStatus('启动失败', 'ready');
     addLog(`启动失败：${err.message}`, 'error');
     alert(`启动失败：${err.message}`);
+    return false;
   }
 }
 
@@ -659,14 +661,24 @@ async function encryptOne(idx) {
   const r = parsedRows[idx];
   if (pwdMode === 'manual' && !$('password').value && !r.pwd) { alert('请输入加密密码'); return; }
   r.status = 'run'; renderEncTable();
-  await runTask('encrypt', [{ ...r }], false);
+  const started = await runTask('encrypt', [{ ...r }], false);
+  if (!started) {
+    r.status = r.encrypted ? 'skip' : 'wait';
+    renderEncTable();
+    return;
+  }
   pendingEncIndex = idx;
 }
 async function decryptOne(idx) {
   const r = decRows[idx];
   if (!r.pwd && !$('decPwd').value) { alert('请输入该文件的解密密码'); return; }
   r.status = 'run'; renderDecTable();
-  await runTask('decrypt', [{ ...r, pwd: r.pwd || $('decPwd').value }], false);
+  const started = await runTask('decrypt', [{ ...r, pwd: r.pwd || $('decPwd').value }], false);
+  if (!started) {
+    r.status = 'wait';
+    renderDecTable();
+    return;
+  }
   pendingDecIndex = idx;
 }
 let pendingEncIndex = null, pendingDecIndex = null;
