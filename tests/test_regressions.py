@@ -982,6 +982,31 @@ def test_ui_failed_task_start_restores_action_buttons():
     assert "$('stopBtn').style.display = 'none'" in js
     assert "$('decStopBtn').style.display = 'none'" in js
 
+
+def test_ui_batch_actions_are_gated_until_files_are_loaded():
+    html, js = _read_ui_sources()
+    assert 'id="encryptBtn" disabled' in html
+    assert 'id="decryptBtn" disabled' in html
+    assert "$('encryptBtn').disabled = !has" in js
+    assert "$('decryptBtn').disabled = decRows.length === 0" in js
+
+
+def test_ui_file_inputs_are_bound_for_both_workflows():
+    html, js = _read_ui_sources()
+    for control in ('excelFile', 'multiFiles', 'listFile', 'decMultiFiles', 'decDirInput'):
+        assert f'id="{control}"' in html
+        assert f"$('{control}')" in js
+    assert "bindDropZone(zone" in js
+    assert "bindDropZone(dmz" in js
+
+
+def test_ui_stop_action_requires_confirmation():
+    _, js = _read_ui_sources()
+    assert "function stopTask()" in js
+    assert "showModal('停止任务'" in js
+    assert "if (ok) api('/api/stop', {})" in js
+
+
 def test_ui_mode_tabs_expose_and_update_accessible_selection():
     html, js = _read_ui_sources()
     assert 'role="tablist"' in html
