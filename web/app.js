@@ -73,6 +73,35 @@ function bindEvents() {
 
   $('modalCancel').addEventListener('click', () => closeModal(false));
   $('modalConfirm').addEventListener('click', () => closeModal(true));
+
+  document.querySelectorAll('.radio-row[role="radiogroup"]').forEach(group => {
+    group.addEventListener('keydown', e => {
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
+      const modes = ['manual', 'single', 'random'];
+      const current = modes.findIndex(mode => $('rc' + mode.charAt(0).toUpperCase() + mode.slice(1)).getAttribute('aria-checked') === 'true');
+      const next = e.key === 'Home' ? 0 : e.key === 'End' ? modes.length - 1
+        : (current + (['ArrowRight', 'ArrowDown'].includes(e.key) ? 1 : -1) + modes.length) % modes.length;
+      e.preventDefault();
+      setPwdMode(modes[next]);
+      $('rc' + modes[next].charAt(0).toUpperCase() + modes[next].slice(1)).focus();
+    });
+  });
+
+  document.addEventListener('keydown', e => {
+    if (!$('modalOverlay').classList.contains('show')) return;
+    if (e.key === 'Escape' && $('modalCancel').style.display !== 'none') {
+      e.preventDefault(); closeModal(false); return;
+    }
+    if (e.key !== 'Tab') return;
+    const cancel = $('modalCancel'), confirm = $('modalConfirm');
+    const first = cancel.style.display === 'none' ? confirm : cancel;
+    const last = confirm;
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault(); last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault(); first.focus();
+    }
+  });
 }
 
 function bindDropZone(zone, cb, overClass) {
@@ -125,12 +154,23 @@ function switchMode(m) {
   $('decPanel').classList.toggle('hidden', isEnc);
   $('tabEnc').className = 'tab ' + (isEnc ? 'active-enc' : '');
   $('tabDec').className = 'tab ' + (isEnc ? '' : 'active-dec');
+  $('tabEnc').setAttribute('aria-selected', String(isEnc));
+  $('tabDec').setAttribute('aria-selected', String(!isEnc));
+  $('tabEnc').tabIndex = isEnc ? 0 : -1;
+  $('tabDec').tabIndex = isEnc ? -1 : 0;
+  $('encPanel').hidden = !isEnc;
+  $('decPanel').hidden = isEnc;
 }
 function setPwdMode(m) {
   pwdMode = m;
   $('rcManual').classList.toggle('sel', m === 'manual');
   $('rcSingle').classList.toggle('sel', m === 'single');
   $('rcRandom').classList.toggle('sel', m === 'random');
+  ['manual', 'single', 'random'].forEach(mode => {
+    const card = $('rc' + mode.charAt(0).toUpperCase() + mode.slice(1));
+    card.setAttribute('aria-checked', String(m === mode));
+    card.tabIndex = m === mode ? 0 : -1;
+  });
   $('manualPwdBox').classList.toggle('hidden', m !== 'manual');
   $('singlePwdBox').classList.toggle('hidden', m !== 'single');
   $('randomPwdBox').classList.toggle('hidden', m !== 'random');
@@ -145,12 +185,19 @@ function showModal(title, desc, confirmText, cancelText, opts) {
   $('modalCancel').textContent = cancelText || '取消';
   $('modalCancel').style.display = opts.noCancel ? 'none' : '';
   $('modalIcon').className = 'modal-icon ' + (opts.danger ? 'danger' : (opts.success ? 'success' : ''));
+  _modalReturnFocus = document.activeElement;
   $('modalOverlay').classList.add('show');
+  const confirm = $('modalConfirm');
+  if (confirm && confirm.offsetParent !== null) confirm.focus();
+  else $('modalOverlay').querySelector('[role="dialog"]').focus();
   return new Promise(resolve => { modalResolve = resolve; });
 }
+let _modalReturnFocus = null;
 function closeModal(result) {
   $('modalOverlay').classList.remove('show');
   if (modalResolve) { modalResolve(result); modalResolve = null; }
+  if (_modalReturnFocus && typeof _modalReturnFocus.focus === 'function') _modalReturnFocus.focus();
+  _modalReturnFocus = null;
 }
 function fileToBase64(file) {
   return new Promise((resolve, reject) => {
