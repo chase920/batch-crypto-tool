@@ -1036,8 +1036,20 @@ def test_ui_advanced_sections_expose_expanded_state():
 def test_ui_literal_element_references_resolve_in_html():
     import re
     html, js = _read_ui_sources()
-    ids = set(re.findall(r'\\bid=["\\']([^"\\']+)["\\']', html))
-    refs = set(re.findall(r"\\$\\(['\\"]([^'\\"]+)['\\"]\\)", js))
+    ids = set(re.findall('id="([^"]+)"', html))
+    refs = set()
+    for marker in ("$('", '$("'):
+        offset = 0
+        while True:
+            pos = js.find(marker, offset)
+            if pos < 0:
+                break
+            quote = marker[-1]
+            finish = js.find(quote + ')', pos + len(marker))
+            if finish < 0:
+                break
+            refs.add(js[pos + len(marker):finish])
+            offset = finish + 2
     missing = sorted(refs - ids)
     assert not missing, 'UI references missing element IDs: ' + ', '.join(missing)
 
