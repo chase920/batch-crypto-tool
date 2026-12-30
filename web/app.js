@@ -643,7 +643,16 @@ async function _runTaskInner(mode, list, resetKeylist = null) {
       $('decryptBtn').disabled = true; $('decStopBtn').style.display = '';
     }
     setStatus(mode === 'encrypt' ? '正在加密' : '正在解密', 'busy');
-  } catch (err) { addLog(`启动失败：${err.message}`, 'error'); alert(`启动失败：${err.message}`); }
+  } catch (err) {
+    // 启动请求失败时恢复操作按钮，避免界面永久停留在禁用状态。
+    $('encryptBtn').disabled = parsedRows.length === 0;
+    $('decryptBtn').disabled = decRows.length === 0;
+    $('stopBtn').style.display = 'none';
+    $('decStopBtn').style.display = 'none';
+    setStatus('启动失败', 'busy');
+    addLog(`启动失败：${err.message}`, 'error');
+    alert(`启动失败：${err.message}`);
+  }
 }
 
 async function encryptOne(idx) {
