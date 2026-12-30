@@ -966,6 +966,82 @@ def test_tar_archive_duplicate_member_names_roundtrip():
     assert values == [b'first-version', b'second-version']
 
 
+def _read_ui_sources():
+    with open(os.path.join(app.WEB_DIR, 'index.html'), encoding='utf-8') as source:
+        html = source.read()
+    with open(os.path.join(app.WEB_DIR, 'app.js'), encoding='utf-8') as source:
+        js = source.read()
+    return html, js
+
+
+def test_ui_mode_tabs_expose_and_update_accessible_selection():
+    html, js = _read_ui_sources()
+    assert 'role="tablist"' in html
+    assert 'id="tabEnc" role="tab" aria-selected="true"' in html
+    assert 'id="tabDec" role="tab" aria-selected="false"' in html
+    assert 'role="tabpanel" aria-labelledby="tabEnc"' in html
+    assert 'role="tabpanel" aria-labelledby="tabDec"' in html
+    assert "$('tabEnc').setAttribute('aria-selected', String(isEnc))" in js
+    assert "$('tabDec').setAttribute('aria-selected', String(!isEnc))" in js
+    assert "$('decPanel').hidden = isEnc" in js
+    assert "['ArrowLeft', 'ArrowRight', 'Home', 'End']" in js
+
+
+def test_ui_password_modes_are_keyboard_operable_radio_group():
+    html, js = _read_ui_sources()
+    assert 'role="radiogroup" aria-label="加密密码模式"' in html
+    for control in ('rcManual', 'rcSingle', 'rcRandom'):
+        assert f'id="{control}" role="radio"' in html
+    assert "group.addEventListener('keydown'" in js
+    assert "card.addEventListener('keydown'" in js
+    assert "setPwdMode(modes[next])" in js
+    assert "card.tabIndex = m === mode ? 0 : -1" in js
+
+
+def test_ui_source_switches_keep_pressed_state_in_sync():
+    html, js = _read_ui_sources()
+    assert 'id="srcSwitch" role="group"' in html
+    assert 'id="decSrcSwitch" role="group"' in html
+    assert 'aria-pressed="true"' in html
+    assert "b.setAttribute('aria-pressed', String(selected))" in js
+    assert "function setSource(src)" in js
+    assert "function setDecSource(src)" in js
+
+
+def test_ui_confirmation_dialog_supports_focus_return_and_escape():
+    html, js = _read_ui_sources()
+    assert 'role="dialog" aria-modal="true"' in html
+    assert 'aria-labelledby="modalTitle" aria-describedby="modalDesc"' in html
+    assert "_modalReturnFocus = document.activeElement" in js
+    assert "_modalReturnFocus.focus()" in js
+    assert "e.key === 'Escape'" in js
+    assert "e.key !== 'Tab'" in js
+
+
+def test_ui_password_visibility_controls_have_accessible_state():
+    html, js = _read_ui_sources()
+    assert 'id="eyeBtn" type="button" aria-label="显示加密密码"' in html
+    assert 'id="eyeBtnDec" type="button" aria-label="显示解密密码"' in html
+    assert "button.setAttribute('aria-pressed', String(visible))" in js
+    assert "button.setAttribute('aria-label'" in js
+
+
+def test_ui_advanced_sections_expose_expanded_state():
+    html, js = _read_ui_sources()
+    assert 'data-target="advTable" aria-expanded="false" aria-controls="advTable"' in html
+    assert 'data-target="advDecPath" aria-expanded="false" aria-controls="advDecPath"' in html
+    assert "btn.setAttribute('aria-expanded', String(expanded))" in js
+
+
+def test_ui_literal_element_references_resolve_in_html():
+    import re
+    html, js = _read_ui_sources()
+    ids = set(re.findall(r'\\bid=["\\']([^"\\']+)["\\']', html))
+    refs = set(re.findall(r"\\$\\(['\\"]([^'\\"]+)['\\"]\\)", js))
+    missing = sorted(refs - ids)
+    assert not missing, 'UI references missing element IDs: ' + ', '.join(missing)
+
+
 if __name__ == '__main__':
     tests = [v for k, v in sorted(globals().items())
              if k.startswith('test_')]
