@@ -73,7 +73,7 @@
                 <input type="file" id="excelFile" accept=".xlsx,.xls" aria-label="选择 Excel 自查表">
                 <span class="drop-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></span>
                 <strong id="uploadTitle">点击选择 Excel 表格 或 拖拽至此</strong>
-                <span class="drop-sub">默认读取 I 列路径 + J 列文件名 · 按文件类型自动选择加密方式</span>
+                <span class="drop-sub">默认按表头标题智能匹配路径与文件名列 · 全格式统一 AES-256 密码 ZIP</span>
               </label>
               <button class="btn btn-ghost btn-block" id="parseBtn" type="button" disabled style="margin-top:13px">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg>解析表格</button>
@@ -87,7 +87,7 @@
                 <div class="field-error" id="folderPathError">请输入要扫描的文件夹路径。</div>
               </div>
               <label class="switch-row"><span>包含所有子文件夹（递归）</span><input type="checkbox" id="folderRecursive" checked><span class="switch" aria-hidden="true"></span></label>
-              <div class="note" id="folderNote" style="margin-top:8px">选择文件夹后自动列出其中文件，按类型套用加密规则：xlsx/docx/pptx 加打开密码、xls/csv/et/wps 原地加密、其他打包密码 ZIP。</div>
+              <div class="note" id="folderNote" style="margin-top:8px">选择文件夹后自动列出其中文件，全部统一打包为 AES-256 密码 ZIP，校验后强制移除明文原件。</div>
             </div>
 
             <div class="src-pane hidden" id="srcFiles">
@@ -150,12 +150,11 @@
               <div class="note">每个文件加密时生成 <b>24 位随机强密码</b>。加密完成后将<b>强制导出密码清单</b>，否则无法解密。</div>
             </div>
             <div class="rule-note">
-              <div class="rule-line"><span class="rule-chip">xlsx/docx/pptx/pdf</span><span>在<b>原文件</b>上加打开密码，文件名不变，可用 Office/WPS/阅读器打开</span></div>
-              <div class="rule-line"><span class="rule-chip">xls/csv/et/wps</span><span><b>原地加密</b>：文件名不变，打开即乱码/损坏，需用本工具解密</span></div>
-              <div class="rule-line"><span class="rule-chip">zip/gz/7z/其他</span><span>打包为<b>AES-256 密码 ZIP</b>，并移除明文原件</span></div>
+              <div class="rule-line"><span class="rule-chip">全部格式</span><span>统一打包为 <b>AES-256 密码 ZIP</b>（.zip），包内保留原文件名与原始字节，<b>不做任何格式转置</b></span></div>
+              <div class="rule-line"><span class="rule-chip">明文清理</span><span>生成并校验完整性后<b>强制移除明文原件</b>；移除失败自动回滚，不留未加密原件</span></div>
+              <div class="rule-line"><span class="rule-chip">打开方式</span><span>凭密码用任意解压软件取出原文件再按原格式打开，无需本工具也不会出现输密码后文件损坏</span></div>
             </div>
-            <div class="field" style="margin-top:14px"><label for="suffix">密码 ZIP 后缀（仅压缩包/其他文件）</label><input type="text" id="suffix" value=".zip" placeholder=".zip"><small>仅非原生加密文件打包时使用，默认 .zip</small></div>
-            <label class="switch-row"><span>完成后删除源文件（加密删原件 / 解密删密文）</span><input type="checkbox" id="autoDelete"><span class="switch" aria-hidden="true"></span></label>
+            <div class="note" style="margin-top:16px"><b>明文原件强制移除</b>：加密成功并通过 SHA-256 校验后自动删除原文件，无需手动勾选；若删除失败将撤销本次加密输出。</div>
             <div class="hint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 9v4M12 17h.01"/><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg><span>随机密码与单文件独立密码加密完成后，将强制导出清单。密码丢失无法找回。</span></div>
           </div>
         </div>
@@ -324,7 +323,7 @@
     <div class="log-body" id="logBody" role="log" aria-live="polite"><div class="log-line log-info"><span class="log-time">--:--:--</span><span>等待操作…</span></div></div>
   </div>
 
-  <footer class="attribution">审计部天津分部 批量加解密工具开发团队 · v2.8.4</footer>
+  <footer class="attribution">审计部天津分部 杨骁 · v2.8.4</footer>
 </div>
 </div>
 
@@ -378,7 +377,7 @@
     </div>
     <div class="help-section help-faq">
       <h4>常见问题</h4>
-      <p><b>xls / csv / et 加密后打不开？</b> 这类文件为原地加密，文件名不变，需使用本工具解密，请勿直接用 Office 打开。</p>
+      <p><b>xls / csv / et 如何打开？</b> 所有格式统一生成 AES-256 密码 ZIP（如「工资表.xls.zip」），用任意解压软件输入密码取出原文件即可按原格式打开；明文原件已在校验后移除。</p>
       <p><b>换电脑后清单路径失效？</b> 在「路径设置」填写旧/新路径前缀，或直接填写本机根目录覆盖。</p>
       <p><b>密码遗忘能否找回？</b> 不能。请妥善保存导出的 JSON / CSV 密码清单。</p>
     </div>

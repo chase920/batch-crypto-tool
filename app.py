@@ -250,7 +250,11 @@ def apply_path_mapping(full, old_prefix, new_prefix, convert_slash):
 
 
 # ----------------------------- 批量任务引擎 -----------------------------
-def resolve_method(item, fallback_path=""):
+def resolve_method(item, fallback_path="", mode="encrypt"):
+    """加密一律使用唯一方式 zip；解密按清单/识别结果兼容历史方式。"""
+    if mode == "encrypt":
+        p = item.get("actual") or item.get("full") or fallback_path or item.get("name") or ""
+        return crypto_core.file_kind(p)
     m = (item.get("method") or "").strip().lower()
     if m in ("office", "inplace", "zip", "enc"):
         return m
@@ -260,7 +264,10 @@ def resolve_method(item, fallback_path=""):
 
 
 def resolve_paths(item, mode, suffix, root_dir, old_prefix, new_prefix, convert_slash, method):
-    """计算某项实际路径，返回 (plain_path, enc_path)。"""
+    """计算某项实际路径，返回 (plain_path, enc_path)。
+    新加密统一输出 plain_path + '.zip'，忽略旧清单 method 与自定义后缀；
+    解密沿用清单里的 enc_path / plain_path，兼容历史密文。
+    """
     raw_full = item.get("full") or item.get("path") or ""
     actual = item.get("actual") or ""
     stored_plain = item.get("plain_path") or ""
@@ -273,6 +280,7 @@ def resolve_paths(item, mode, suffix, root_dir, old_prefix, new_prefix, convert_
 
     if mode == "encrypt":
         plain_path = actual or stored_plain or (mapped if mapped else raw_full)
+        enc_path = plain_path + ".zip"
     else:
         if stored_plain and os.path.exists(stored_plain):
             plain_path = stored_plain
@@ -280,81 +288,70 @@ def resolve_paths(item, mode, suffix, root_dir, old_prefix, new_prefix, convert_
             plain_path = mapped
         else:
             plain_path = stored_plain or mapped or raw_full
-
-    if method in ("office", "inplace"):
-        enc_path = plain_path
-    else:
-        ext = suffix or (".zip" if method == "zip" else ".enc")
-        if mode == "decrypt" and stored_enc and os.path.exists(stored_enc):
+        if method in ("office", "inplace"):
+            enc_path = plain_path
+        elif stored_enc and os.path.exists(stored_enc):
             enc_path = stored_enc
+        elif method == "enc":
+            enc_path = plain_path + ".enc"
         else:
-            enc_path = plain_path + ext
+            enc_path = plain_path + ".zip"
     return plain_path, enc_path
 
 
-def _encrypt_one(row, name, method, src, dst, file_pwd, raw_full, auto_delete):
+def _encrypt_one(row, name, src, dst, file_pwd, raw_full):
+    """唯一加密流程：AES-256 密码 ZIP + SHA-256 校验 + 强制移除明文（失败回滚）。"""
     if not os.path.exists(src):
         log(f"第{row}行 跳过：源文件不存在 → {src}", "warn")
         with TASK_LOCK:
             TASK["skipped"] += 1
         return
 
-    # 统一防重复加密：若源文件已是任何形式的密文/密码包，跳过，避免后缀累加
-    # （如 报告.pdf.zip 再次加密变成 报告.pdf.zip.zip）
-    if crypto_core.is_protected(src, method):
+    # 统一拦截任何已加密/密码保护状态，避免重复加密叠加后缀
+    if crypto_core.is_protected(src):
         log(f"第{row}行 跳过：文件已加密/已是密码包，避免重复加密 → {name}", "warn")
+        with TASK_LOCK:
+            TASK["skipped"] += 1
+        return
+    if os.path.abspath(dst) == os.path.abspath(src):
+        log(f"第{row}行 跳过：目标路径与源文件相同 → {name}", "warn")
+        with TASK_LOCK:
+            TASK["skipped"] += 1
+        return
+    if os.path.exists(dst):
+        log(f"第{row}行 跳过：目标密码包已存在 → {os.path.basename(dst)}", "warn")
         with TASK_LOCK:
             TASK["skipped"] += 1
         return
 
     size = os.path.getsize(src)
-    if method == "office":
-        crypto_core.encrypt_office_inplace(src, file_pwd)
-        log(f"第{row}行 加密成功（原生打开密码，文件不变）：{name} ({size/1024/1024:.2f}MB)")
-        final_plain, final_enc = src, src
-    elif method == "inplace":
-        crypto_core.encrypt_inplace(src, file_pwd)
-        log(f"第{row}行 加密成功（原地加密，打开即乱码，需本工具解密）：{name} ({size/1024/1024:.2f}MB)")
-        final_plain, final_enc = src, src
-    elif method == "zip":
-        if os.path.exists(dst):
-            log(f"第{row}行 跳过：目标 zip 已存在 → {os.path.basename(dst)}", "warn")
-            with TASK_LOCK:
-                TASK["skipped"] += 1
-            return
-        crypto_core.encrypt_zip(src, dst, file_pwd)
-        log(f"第{row}行 加密成功（AES-256 密码包）：{os.path.basename(dst)} ({size/1024/1024:.2f}MB)")
+    # encrypt_zip 内部已做 AES 回读 + SHA-256 逐字节校验，损坏则抛错且不落盘
+    crypto_core.encrypt_zip(src, dst, file_pwd)
+    # 明文必须移除；失败则撤销刚生成的密码包，绝不留下「明文仍在」的假加密
+    try:
+        os.remove(src)
+    except OSError as e:
         try:
-            os.remove(src)
-            log(f"第{row}行 已移除明文原件：{name}")
-        except Exception as e:
-            log(f"第{row}行 明文移除失败（请手动删除）：{src} · {e}", "warn")
-        final_plain, final_enc = src, dst
-    else:
-        if os.path.exists(dst) and dst != src:
-            log(f"第{row}行 跳过：目标已存在 → {os.path.basename(dst)}", "warn")
-            with TASK_LOCK:
-                TASK["skipped"] += 1
-            return
-        crypto_core.encrypt_file(src, dst, file_pwd)
-        log(f"第{row}行 加密成功（旧格式 .enc）：{name} ({size/1024/1024:.2f}MB)")
-        if auto_delete:
-            os.remove(src)
-            log(f"第{row}行 已删除源文件：{name}")
-        final_plain, final_enc = src, dst
+            if os.path.exists(dst):
+                os.remove(dst)
+        except OSError:
+            pass
+        raise IOError(f"无法移除明文原件，已撤销本次加密输出：{e}")
+    log(f"第{row}行 加密成功（AES-256 密码 ZIP，已移除明文原件）：{os.path.basename(dst)} ({size/1024/1024:.2f}MB)")
 
     with TASK_LOCK:
         TASK["keylist"].append({
             "row": row, "name": name, "path": raw_full,
-            "plain_path": os.path.abspath(final_plain),
-            "enc_path": os.path.abspath(final_enc),
-            "method": method, "password": file_pwd, "size": size,
+            "plain_path": os.path.abspath(src),
+            "enc_path": os.path.abspath(dst),
+            "method": "zip", "password": file_pwd, "size": size,
             "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         })
         TASK["success"] += 1
 
 
 def _decrypt_one(row, name, method, plain_path, enc_path, file_pwd, auto_delete):
+    """解密统一密码 ZIP，并兼容历史 Office 原生密码 / 原地 GCM / 旧 .enc。"""
     if method == "office":
         target = enc_path if os.path.exists(enc_path) else plain_path
         if not os.path.exists(target) or not crypto_core.is_office_encrypted(target):
@@ -363,7 +360,7 @@ def _decrypt_one(row, name, method, plain_path, enc_path, file_pwd, auto_delete)
                 TASK["skipped"] += 1
             return
         size = crypto_core.decrypt_office_inplace(target, file_pwd)
-        log(f"第{row}行 解密成功（已移除打开密码）：{name} ({size/1024/1024:.2f}MB)")
+        log(f"第{row}行 解密成功（已移除历史打开密码）：{name} ({size/1024/1024:.2f}MB)")
         with TASK_LOCK:
             TASK["success"] += 1
         return
@@ -376,26 +373,23 @@ def _decrypt_one(row, name, method, plain_path, enc_path, file_pwd, auto_delete)
                 TASK["skipped"] += 1
             return
         size = crypto_core.decrypt_inplace(target, file_pwd)
-        log(f"第{row}行 解密成功（原地还原，文件名不变）：{name} ({size/1024/1024:.2f}MB)")
+        log(f"第{row}行 解密成功（历史原地加密还原，文件名不变）：{name} ({size/1024/1024:.2f}MB)")
         with TASK_LOCK:
             TASK["success"] += 1
         return
 
     if not os.path.exists(enc_path):
-        if os.path.exists(plain_path) and crypto_core.is_encrypted(plain_path):
-            enc_path = plain_path
-        else:
-            log(f"第{row}行 跳过：加密文件不存在 → {enc_path}", "warn")
-            with TASK_LOCK:
-                TASK["skipped"] += 1
-            return
+        log(f"第{row}行 跳过：加密文件不存在 → {enc_path}", "warn")
+        with TASK_LOCK:
+            TASK["skipped"] += 1
+        return
 
     if method == "zip":
         size = crypto_core.decrypt_zip(enc_path, plain_path, file_pwd)
-        log(f"第{row}行 解密成功（密码包复原）：{os.path.basename(plain_path)} ({size/1024/1024:.2f}MB)")
+        log(f"第{row}行 解密成功（密码包原格式复原）：{os.path.basename(plain_path)} ({size/1024/1024:.2f}MB)")
     else:
         size = crypto_core.decrypt_file(enc_path, plain_path, file_pwd)
-        log(f"第{row}行 解密成功：{os.path.basename(plain_path)} ({size/1024/1024:.2f}MB)")
+        log(f"第{row}行 解密成功（历史 .enc 还原）：{os.path.basename(plain_path)} ({size/1024/1024:.2f}MB)")
 
     if auto_delete and enc_path != plain_path and os.path.exists(enc_path):
         os.remove(enc_path)
@@ -422,10 +416,12 @@ def run_task(files, mode, password, suffix, auto_delete, root_dir,
 
     mode_cn = "加密" if mode == "encrypt" else "解密"
     log(f"开始批量{mode_cn}，共 {len(files)} 个文件")
-    log("规则：xlsx/xlsm/docx/pptx/pdf/xls/doc/ppt/wps/et→原生打开密码；"
-        "csv/tsv/txt→原地加密(打开即乱码)；zip/gz/7z/rar等压缩包及其他文件→AES-256密码ZIP")
     if mode == "encrypt":
+        log("规则：所有格式统一 AES-256 密码 ZIP（保留原文件名与原始字节，无格式转置）；"
+            "生成并校验后强制移除明文原件，移除失败自动回滚")
         log(f"密码模式：{'随机密码（每文件独立）' if pwd_mode == 'random' else '统一/单独密码'}")
+    else:
+        log("规则：按清单或智能识别解密；当前统一密码 ZIP 原格式复原，并兼容历史密文")
 
     def random_pwd():
         import secrets
@@ -440,11 +436,10 @@ def run_task(files, mode, password, suffix, auto_delete, root_dir,
         raw_full = item.get("full") or item.get("path") or ""
         name = item.get("name") or safe_basename(raw_full)
         display = item.get("display") or name
-        method = resolve_method(item, raw_full or name)
+        method = resolve_method(item, raw_full or name, mode)
         plain_path, enc_path = resolve_paths(
             item, mode, suffix, root_dir, old_prefix, new_prefix, convert_slash, method)
 
-        # 随机密码模式：强制为每个文件生成全新密码，忽略条目里可能回填的旧密码
         if pwd_mode == "random":
             file_pwd = random_pwd()
         else:
@@ -457,11 +452,9 @@ def run_task(files, mode, password, suffix, auto_delete, root_dir,
 
         try:
             if mode == "encrypt":
-                _encrypt_one(row, name, method, plain_path, enc_path,
-                             file_pwd, raw_full, auto_delete)
+                _encrypt_one(row, name, plain_path, enc_path, file_pwd, raw_full)
             else:
-                _decrypt_one(row, name, method, plain_path, enc_path,
-                             file_pwd, auto_delete)
+                _decrypt_one(row, name, method, plain_path, enc_path, file_pwd, auto_delete)
         except Exception as e:
             log(f"第{row}行 {mode_cn}失败：{e}", "error")
             with TASK_LOCK:
@@ -886,7 +879,7 @@ class Handler(BaseHTTPRequestHandler):
             if method in ("office", "inplace"):
                 enc_path = plain_path
             elif not enc_path and plain_path:
-                ext = suffix if method == "zip" else (".enc" if suffix == ".zip" else suffix)
+                ext = ".zip" if method == "zip" else (".enc" if suffix == ".zip" else suffix)
                 enc_path = plain_path + ext
 
             if method == "office":
@@ -919,7 +912,7 @@ class Handler(BaseHTTPRequestHandler):
         fmt = self._json_body().get("format", "json")
         if not items:
             return self._send(200, {"ok": False, "error": "没有可导出的密码清单，请先执行加密"})
-        method_cn = {"office": "原生打开密码", "inplace": "原地加密", "zip": "加密ZIP", "enc": "旧格式"}
+        method_cn = {"office": "历史原生打开密码", "inplace": "历史原地加密", "zip": "AES-256密码ZIP", "enc": "历史旧格式"}
         if fmt == "csv":
             import csv, io
             buf = io.StringIO()
@@ -933,7 +926,7 @@ class Handler(BaseHTTPRequestHandler):
                                     "content": "\ufeff" + buf.getvalue(), "count": len(items)})
         payload = {
             "format": "benc-keylist-v4", "created": datetime.now().isoformat(timespec="seconds"),
-            "encoding": "office=Office/PDF原生打开密码 / inplace=原地加密(打开即乱码,用本工具解密) / zip=AES-256密码ZIP / enc=旧AES-256-GCM",
+            "encoding": "zip=统一AES-256密码ZIP(原文件名与字节不变,明文已移除) / office,inplace,enc=仅兼容历史密文解密",
             "count": len(items), "items": items,
         }
         return self._send(200, {"ok": True, "format": "json",

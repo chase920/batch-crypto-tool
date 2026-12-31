@@ -429,7 +429,7 @@ function getEncConfig() {
     sheet_index: +$('sheetIndex').value || 0, header_row: +$('headerRow').value || 0,
     root_dir: $('rootDir').value.trim(), old_prefix: $('oldPrefix').value.trim(),
     new_prefix: $('newPrefix').value.trim(), convert_slash: $('convertSlash').checked,
-    suffix: $('suffix').value || '.zip',
+    suffix: '.zip',
   };
 }
 function getDecConfig() {
@@ -560,10 +560,8 @@ function renderEncTable() {
       ? `<button class="btn btn-ghost btn-sm" type="button" onclick="encryptOne(${i})">${r.status === 'ok' ? '重加密' : '单独加密'}</button>` : '';
     const exist = r.plain_exists ? '存在' : '缺失';
     const method = r.method || 'zip';
-    const methodChip = method === 'office' ? '<span class="mchip office">原生密码</span>'
-      : method === 'inplace' ? '<span class="mchip inplace">原地加密</span>'
-      : '<span class="mchip zip">加密ZIP</span>';
-    const mLabel = { office: '打开密码', inplace: '原地', zip: '密码ZIP' }[method] || '';
+    const methodChip = '<span class="mchip zip">加密ZIP</span>';
+    const mLabel = '密码ZIP';
     return `<tr>
       <td class="row-num">${r.row}</td>
       <td class="fname" title="${escapeHtml(r.name)}"><span class="fname-text">${escapeHtml(r.name)}</span>${methodChip}</td>
@@ -731,8 +729,10 @@ function confirmRun(mode) {
       setFieldError('decPwd', 'decPwdError', '请输入统一解密密码，或在列表中为文件单独输入密码。'); return;
     }
   }
-  const del = (isEnc ? $('autoDelete').checked : $('decAutoDelete').checked);
-  const delWarn = del ? (isEnc ? '\n\n⚠ 已开启删除源文件：加密成功后将删除原始文件！' : '\n\n⚠ 已开启删除密文：解密成功后将删除密文文件！') : '';
+  const del = isEnc ? true : $('decAutoDelete').checked;
+  const delWarn = isEnc
+    ? '\n\n⚠ 所有格式统一生成 AES-256 密码 ZIP；校验通过后强制移除明文原件，移除失败自动回滚。'
+    : (del ? '\n\n⚠ 已开启删除密文：解密成功后将删除密文文件！' : '');
   showModal(
     isEnc ? '确认批量加密' : '确认批量解密',
     `即将对 ${list.length} 个文件执行${isEnc ? '加密' : '解密'}。${delWarn}\n\n密码错误将导致解密失败，请确保密码正确。`,
@@ -747,7 +747,7 @@ async function runTask(mode, list, resetKeylist = null) {
     mode, files: list,
     password: mode === 'encrypt' ? $('password').value : $('decPwd').value,
     suffix: cfg.suffix,
-    auto_delete: mode === 'encrypt' ? $('autoDelete').checked : $('decAutoDelete').checked,
+    auto_delete: mode === 'encrypt' ? true : $('decAutoDelete').checked,
     pwd_mode: mode === 'encrypt' ? pwdMode : 'manual',
     reset_keylist: resetKeylist == null ? (mode === 'encrypt') : resetKeylist,
     convert_slash: cfg.convert_slash,
