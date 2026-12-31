@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=批量加解密工具
+Name[zh_CN]=批量加解密工具
+Comment=离线批量文件加密解密工具
+Comment[zh_CN]=离线批量文件加密解密工具
+Exec=/opt/批量加解密工具/批量加解密工具_UOS
+Icon=utilities-system-monitor
+Terminal=false
+Type=Application
+Categories=Utility;Security;
+StartupNotify=true
