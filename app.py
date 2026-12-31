@@ -415,7 +415,7 @@ def run_task(files, mode, password, suffix, auto_delete, root_dir,
             TASK["keylist"] = []
 
     mode_cn = "加密" if mode == "encrypt" else "解密"
-    log(f"开始批量{mode_cn}，共 {len(files)} 个文件")
+    log(f"开始批量{mode_cn}，共 {len(files)} 个文件（统一 AES-256 密码 ZIP · unified-zip-v2.8.4）")
     if mode == "encrypt":
         log("规则：所有格式统一 AES-256 密码 ZIP（保留原文件名与原始字节，无格式转置）；"
             "生成并校验后强制移除明文原件，移除失败自动回滚")
@@ -696,7 +696,7 @@ class Handler(BaseHTTPRequestHandler):
             snapshot["log_seq"] = LOG_SEQ
             return self._send(200, snapshot)
         elif path == "/api/ping":
-            return self._send(200, {"ok": True, "version": "2.8.4"})
+            return self._send(200, {"ok": True, "version": "2.8.4", "build": "unified-zip-v2.8.4"})
         else:
             return self._send(404, {"ok": False, "error": "Not found"})
 
