@@ -137,8 +137,8 @@ def test_csv_becomes_encrypted_zip():
     assert not os.path.exists(zpath)
 
 
-def test_xls_converts_to_password_xlsx():
-    # 真 BIFF XLS 转为 Office 加密 XLSX，密码不受旧 XLS 15 字符限制。
+def test_xls_uses_unified_zip_without_conversion():
+    # 真 BIFF XLS 不转 XLSX、不弹 Office 密码框，统一 AES-256 密码 ZIP。
     import xlwt
     p = os.path.join(TMP, 'book.xls')
     wb = xlwt.Workbook()
@@ -147,16 +147,19 @@ def test_xls_converts_to_password_xlsx():
     for i in range(100):
         ws.write(i + 1, 0, 'row-%d' % i)
     wb.save(p)
+    orig = open(p, 'rb').read()
     password = 'Password-without-a-15-character-limit-123456789'
+    assert cc.file_kind(p) == 'zip'
     t = run([row_for(p)], 'encrypt', password)
-    xlsx = os.path.join(TMP, 'book.xlsx')
     assert t['success'] == 1, t['results']
-    assert not os.path.exists(p) and cc.is_office_encrypted(xlsx)
-    t = run([row_for(xlsx)], 'decrypt', password)
-    restored = os.path.join(TMP, 'book.xls')
+    assert not os.path.exists(p)
+    assert not os.path.exists(os.path.join(TMP, 'book.xlsx'))
+    zpath = p + '.zip'
+    assert cc.is_zip_encrypted(zpath) and cc.zip_inner_names(zpath) == ['book.xls']
+    t = run([row_for(zpath)], 'decrypt', password)
     assert t['success'] == 1, t['results']
-    assert os.path.exists(restored) and not cc.is_office_encrypted(restored)
-    assert 'hello' in open(restored, encoding='utf-8').read()
+    assert open(p, 'rb').read() == orig
+
 
 def test_random_password_ignores_stale():
     p = write('note.txt', 'secret')
@@ -319,23 +322,25 @@ def test_scan_marks_already_encrypted():
                for r in t['results'] if r['status'] == 'skip')
 
 
-def test_zip_encrypts_inplace_no_wrap():
-    # zip 直接在原文件上加密码，不生成 .zip.zip，条目保留
+def test_zip_unified_wrapped_and_source_removed():
+    # 普通 zip 也被统一打包为「原文件名.zip」，明文原件强制移除；
+    # 重复加密已被加密的 .zip.zip 时跳过，绝不出现 .zip.zip.zip。
     import zipfile
     p = os.path.join(TMP, 'arc.zip')
     with zipfile.ZipFile(p, 'w') as z:
         z.writestr('a.txt', 'hello')
         z.writestr('sub/b.txt', 'world')
+    orig = open(p, 'rb').read()
     t = run([row_for(p)], 'encrypt', 'ZipPw123')
     assert t['success'] == 1, t['results']
-    assert os.path.exists(p) and not os.path.exists(p + '.zip')
-    assert cc.is_zip_encrypted(p)
-    assert cc.zip_inner_names(p) == ['a.txt', 'sub/b.txt']
-    t = run([row_for(p)], 'decrypt', 'ZipPw123')
+    assert not os.path.exists(p) and os.path.exists(p + '.zip')
+    assert cc.is_zip_encrypted(p + '.zip')
+    assert cc.zip_inner_names(p + '.zip') == ['arc.zip']
+    t2 = run([row_for(p + '.zip')], 'encrypt', 'ZipPw123')
+    assert t2['skipped'] == 1 and not os.path.exists(p + '.zip.zip')
+    t = run([row_for(p + '.zip')], 'decrypt', 'ZipPw123')
     assert t['success'] == 1, t['results']
-    assert not cc.is_zip_encrypted(p)
-    with zipfile.ZipFile(p) as z:
-        assert z.read('a.txt') == b'hello'
+    assert open(p, 'rb').read() == orig
 
 
 def test_other_archive_inplace_same_name():
@@ -442,7 +447,7 @@ def test_legacy_xlsx_decrypt_collision():
 
 
 def test_fake_xls_variants():
-    # 文本型伪 XLS 转 XLSX；XLSX 改扩展名则识别内容并转为标准 XLSX 密文。
+    # 文本型/伪 XLS 不做格式转置，统一 AES 密码 ZIP 原字节打包与还原。
     fixtures = [
         ('bank.xls', '<html><body><table><tr><td>名称</td><td>金额</td></tr>'
                      '<tr><td>甲</td><td>001</td></tr></table></body></html>'),
@@ -458,24 +463,22 @@ def test_fake_xls_variants():
     fixtures.append(('renamed.xls', open(renamed, 'rb').read()))
     for name, data in fixtures:
         p = os.path.join(TMP, name)
-        if isinstance(data, bytes):
-            with open(p, 'wb') as f:
-                f.write(data)
-        else:
-            with open(p, 'w', encoding='utf-8') as f:
-                f.write(data)
+        raw = data if isinstance(data, bytes) else data.encode('utf-8')
+        with open(p, 'wb') as f:
+            f.write(raw)
+        assert cc.file_kind(p) == 'zip'
         t = run([row_for(p)], 'encrypt', 'Password-longer-than-15-characters')
-        xlsx = os.path.splitext(p)[0] + '.xlsx'
         assert t['success'] == 1, (name, t['results'])
-        assert not os.path.exists(p) and cc.is_office_encrypted(xlsx)
-        t = run([row_for(xlsx)], 'decrypt', 'Password-longer-than-15-characters')
+        assert not os.path.exists(p) and os.path.exists(p + '.zip')
+        assert cc.zip_inner_names(p + '.zip') == [name]
+        t = run([row_for(p + '.zip')], 'decrypt',
+                'Password-longer-than-15-characters')
         assert t['success'] == 1, (name, t['results'])
-        restored_ext = '.xlsx' if isinstance(data, bytes) else '.xls'
-        restored = os.path.splitext(p)[0] + restored_ext
-        assert os.path.exists(restored), (name, t['results'])
+        assert open(p, 'rb').read() == raw
+
 
 def test_csv_illegal_chars_and_gz_native():
-    # 含控制字符的 CSV 也按原始字节加密/解密，不再经 XLSX 清洗或转码。
+    # 含控制字符的 CSV 也按原始字节加密/解密，不做清洗或转码。
     raw = b'name,amt\nSINGAPORE3\x03807169.10,5\n'
     p = write('full.csv', raw)
     t = run([row_for(p)], 'encrypt', '1234')
@@ -484,65 +487,65 @@ def test_csv_illegal_chars_and_gz_native():
     t = run([row_for(zpath)], 'decrypt', '1234')
     assert t['success'] == 1 and open(p, 'rb').read() == raw
 
-    # gz 无原生密码：转 AES 密码 zip（弹密码框），解密还原 .gz
+    # gz/tar 等压缩包统一打包为「原文件名.zip」，移除明文，解密原格式复原。
     import gzip
     p = os.path.join(TMP, 'data.csv.gz')
     with gzip.open(p, 'wb') as f:
         f.write(b'a,b\n1,2\n')
+    orig_gz = open(p, 'rb').read()
     t = run([row_for(p)], 'encrypt', '1234')
     assert t['success'] == 1
-    zpath = os.path.join(TMP, 'data.csv.zip')
+    zpath = p + '.zip'
     assert os.path.exists(zpath) and not os.path.exists(p)
     assert cc.is_zip_encrypted(zpath)
-    assert cc.zip_inner_names(zpath) == ['data.csv']
+    assert cc.zip_inner_names(zpath) == ['data.csv.gz']
     t = run([row_for(zpath)], 'decrypt', '1234')
-    assert t['success'] == 1 and os.path.exists(p)
-    with gzip.open(p, 'rb') as f:
-        assert f.read() == b'a,b\n1,2\n'
+    assert t['success'] == 1 and open(p, 'rb').read() == orig_gz
 
-    # tar.gz 同理
     import tarfile, io as _io
     p = os.path.join(TMP, 'pack.tgz')
     with tarfile.open(p, 'w:gz') as tar:
         data = b'hello'
         info = tarfile.TarInfo('a.txt'); info.size = len(data)
         tar.addfile(info, _io.BytesIO(data))
+    orig_tgz = open(p, 'rb').read()
     t = run([row_for(p)], 'encrypt', '1234')
     assert t['success'] == 1
-    zpath = os.path.join(TMP, 'pack.zip')
-    assert os.path.exists(zpath)
+    zpath = p + '.zip'
+    assert os.path.exists(zpath) and not os.path.exists(p)
     t = run([row_for(zpath)], 'decrypt', '1234')
-    assert t['success'] == 1 and os.path.exists(p)
-    with tarfile.open(p, 'r:gz') as tar:
-        assert tar.extractfile('a.txt').read() == b'hello'
+    assert t['success'] == 1 and open(p, 'rb').read() == orig_tgz
+
 
 def test_no_native_password_formats_wrap_zip():
-    # doc/txt/图片等无原生密码：打包 AES 密码 zip，不再原地乱码
+    # 全格式统一 AES 密码 ZIP：原文件名与原始字节不变，明文强制移除
     for name, data in [('a.doc', b'\xd0\xcf\x11\xe0fake-doc'),
                        ('b.txt', '你好'.encode()),
                        ('c.jpg', b'\xff\xd8\xff\xe0fake-jpg'),
                        ('d.odt', b'PK\x03\x04fake-odt'),
                        ('e.rtf', b'{\\rtf1 hello}')]:
         p = write(name, data)
+        assert cc.file_kind(p) == 'zip'
         t = run([row_for(p)], 'encrypt', '1234')
         assert t['success'] == 1, (name, t['results'])
+        assert not os.path.exists(p)
         assert os.path.exists(p + '.zip')
         assert cc.is_zip_encrypted(p + '.zip')
         assert cc.zip_inner_names(p + '.zip') == [name]
         t = run([row_for(p + '.zip')], 'decrypt', '1234')
         assert t['success'] == 1 and open(p, 'rb').read() == data
 
-    # docx 内容改名的 .doc：OOXML 原生打开密码，格式不变
+    # OOXML 内容改名的 .doc：同样统一走密码 ZIP，不弹 Office 密码框
     import openpyxl as _oxl
     p = os.path.join(TMP, 'renamed.doc')
     _wb = _oxl.Workbook(); _wb.active.append(['x']); _wb.save(p)
-    assert cc.file_kind(p) == 'office'
+    orig = open(p, 'rb').read()
+    assert cc.file_kind(p) == 'zip'
     t = run([row_for(p)], 'encrypt', '1234')
     assert t['success'] == 1, t['results']
-    assert os.path.exists(p) and cc.is_office_encrypted(p)
-    t = run([row_for(p)], 'decrypt', '1234')
-    assert t['success'] == 1 and os.path.exists(p)
-
+    assert not os.path.exists(p) and os.path.exists(p + '.zip')
+    t = run([row_for(p + '.zip')], 'decrypt', '1234')
+    assert t['success'] == 1 and open(p, 'rb').read() == orig
 
 
 def test_csv_fidelity_and_plain_skip():
@@ -562,19 +565,19 @@ def test_csv_fidelity_and_plain_skip():
     before = open(plain_zip, 'rb').read()
     t = run([row_for(plain_zip)], 'decrypt', '123456')
     assert t['skipped'] == 1 and open(plain_zip, 'rb').read() == before
-    # CSV/XLS 为保证不残留明文，即使关闭通用“删除原件”选项也强制移除。
+    # 统一规则：所有格式（含 txt）均强制移除明文原件，不留「假加密」。
     p = write('keep.csv', 'a,b\n1,2\n')
     t = run([row_for(p)], 'encrypt', '123456', auto_delete=False)
     assert t['success'] == 1 and not os.path.exists(p)
     assert os.path.exists(p + '.zip')
-    # 其他格式仍遵循用户的保留原件设置。
     p = write('keep.txt', 'hello')
     t = run([row_for(p)], 'encrypt', '123456', auto_delete=False)
-    assert t['success'] == 1 and os.path.exists(p)
+    assert t['success'] == 1 and not os.path.exists(p)
     assert os.path.exists(p + '.zip')
 
+
 def test_gbk_zip_names_and_tar_symlink():
-    # GBK 条目名原地加密不乱码
+    # 历史 zip 原地加密兼容（低层函数保留用于读取旧密文）
     import struct as _st
     name_gbk = '中文文件.txt'.encode('gbk')
     p = os.path.join(TMP, 'gbk.zip')
@@ -589,7 +592,7 @@ def test_gbk_zip_names_and_tar_symlink():
     assert names and '中文文件' in names[0], names
     cc.decrypt_zip_inplace(p, '123456')
     assert '中文文件' in cc.zip_inner_names(p)[0]
-    # tar 符号链接/权限往返
+    # tar 符号链接/权限按原字节往返（统一输出 link.tar.zip）
     import tarfile, io as _io
     p = os.path.join(TMP, 'link.tar')
     with tarfile.open(p, 'w') as tar:
@@ -599,11 +602,12 @@ def test_gbk_zip_names_and_tar_symlink():
         link = tarfile.TarInfo('link.txt')
         link.type = tarfile.SYMTYPE; link.linkname = 'real.txt'
         tar.addfile(link)
+    orig_tar = open(p, 'rb').read()
     t = run([row_for(p)], 'encrypt', '123456')
     assert t['success'] == 1, t['results']
-    zpath = os.path.join(TMP, 'link.zip')
+    zpath = p + '.zip'
     t = run([row_for(zpath)], 'decrypt', '123456')
-    assert t['success'] == 1 and os.path.exists(p)
+    assert t['success'] == 1 and open(p, 'rb').read() == orig_tar
     with tarfile.open(p) as tar:
         members = {m.name: m for m in tar.getmembers()}
     assert members['link.txt'].issym()

@@ -62,7 +62,7 @@ from core import crypto_core  # noqa: E402
 
 PORT = int(os.environ.get('BENC_PORT', '8765'))
 WEB_DIR = os.path.join(BASE_DIR, 'web')
-VERSION = '2.8.0'
+VERSION = '2.8.4'
 
 TASK = {
     'running': False, 'finished': False, 'mode': None, 'total': 0,
@@ -490,21 +490,10 @@ def resolve_paths(item, mode, suffix, root_dir, old_prefix, new_prefix,
     ext = suffix or ('.zip' if method == 'zip' else '.enc')
 
     if mode == 'encrypt':
+        # 统一单一方式：任意格式一律输出 plain_path + '.zip'，
+        # 忽略旧清单 method 与自定义后缀，不做格式转置、不叠加后缀。
         plain_path = actual or stored_plain or mapped(raw_full) or raw_full
-        if method == 'office' and crypto_core.ext_of(plain_path) in crypto_core.LEGACY_XLS:
-            enc_path = os.path.splitext(plain_path)[0] + '.xlsx'
-        elif method in ('office', 'inplace'):
-            enc_path = plain_path
-        elif method == 'csv':
-            # CSV 无原生密码：转同名 .xlsx 加打开密码
-            enc_path = os.path.splitext(plain_path)[0] + '.xlsx'
-        elif method == 'zip' and (
-                crypto_core.is_zip_container_ext(plain_path)
-                or crypto_core.is_convertible_archive(plain_path)):
-            # zip 容器原地加密码；gz/tar 转密码 zip（同目录改后缀）
-            enc_path = plain_path
-        else:
-            enc_path = plain_path + ext
+        enc_path = plain_path + '.zip'
         return plain_path, enc_path
 
     # 解密
@@ -590,121 +579,32 @@ def _encrypt_one(item, row, name, method, src, dst, file_pwd, raw_full,
         _bump('skipped')
         _record_result(row, name, 'skip', '文件已加密')
         return
-    if method == 'office':
-        converted = crypto_core.encrypt_office_inplace(
-            src, file_pwd, remove_source=(auto_delete or
-                crypto_core.ext_of(src) in crypto_core.LEGACY_XLS))
-        if isinstance(converted, tuple) and converted[0] == 'xlsx':
-            # 旧版 XLS/XLT 或文本型伪 XLS 转为标准 XLSX 后加 Office 打开密码
-            log('第%s行 加密成功（已转换为带 Office 打开密码的 XLSX）：%s'
-                % (row, os.path.basename(converted[1])))
-            final_plain, final_enc = src, converted[1]
-        else:
-            if not crypto_core.is_office_encrypted(src):
-                raise IOError('加密后校验失败：未检测到打开密码')
-            log('第%s行 加密成功（原生打开密码，打开时弹密码框）：%s'
-                % (row, name))
-            final_plain, final_enc = src, src
-    elif method == 'inplace':
-        # 旧清单里的原地加密方式已废弃：改打包 AES 密码 ZIP，
-        # 保证仅凭密码即可打开
+    # 全格式唯一加密方式：AES-256 密码 ZIP + SHA-256 完整性校验
+    # + 强制移除明文原件（移除失败回滚删除压缩包，绝不留假加密）。
+    zip_path = dst or (src + '.zip')
+    if os.path.abspath(zip_path) == os.path.abspath(src):
         zip_path = src + '.zip'
-        if os.path.exists(zip_path):
-            log('第%s行 跳过：目标密码包已存在 → %s'
-                % (row, os.path.basename(zip_path)), 'warn')
-            _bump('skipped')
-            _record_result(row, name, 'skip', '目标密码包已存在')
-            return
-        crypto_core.encrypt_zip(src, zip_path, file_pwd, cancel_check,
-                                     progress_callback)
-        log('第%s行 加密成功（已打包为 AES 密码 ZIP，打开时弹密码框）：%s'
-            % (row, os.path.basename(zip_path)))
-        if auto_delete:
-            os.remove(src)
-        final_plain, final_enc = src, zip_path
-    elif method == 'zip' and dst == src:
-        # zip 容器原地加条目密码（压缩软件弹密码框）；gz/tar 转
-        # AES 密码 ZIP；7z/rar 等整体打包为 AES 密码 ZIP
-        if crypto_core.is_zip_container_ext(src):
-            crypto_core.encrypt_zip_inplace(src, file_pwd, cancel_check,
-                                              progress_callback)
-            log('第%s行 加密成功（ZIP 原地加密码，打开时弹密码框）：%s'
-                % (row, name))
-            final_plain, final_enc = src, src
-        elif crypto_core.is_convertible_archive(src):
-            # gz/tar 等无原生密码：转 AES 密码 ZIP，压缩软件弹密码框
-            zip_path = crypto_core.convert_archive_to_encrypted_zip(
-                src, file_pwd, remove_source=auto_delete)
-            log('第%s行 加密成功（已转为 AES 密码 ZIP，打开时弹密码框，'
-                '解密还原原格式）：%s' % (row, os.path.basename(zip_path)))
-            final_plain, final_enc = src, zip_path
-        else:
-            # 7z/rar 等无可写原生密码：整体打包为 AES 密码 ZIP，
-            # 仅凭密码用压缩软件即可取出原件
-            zip_path = dst or (src + '.zip')
+    if os.path.exists(zip_path):
+        log('第%s行 跳过：目标密码包已存在 → %s'
+            % (row, os.path.basename(zip_path)), 'warn')
+        _bump('skipped')
+        _record_result(row, name, 'skip', '目标密码包已存在')
+        return
+    crypto_core.encrypt_zip(src, zip_path, file_pwd, cancel_check,
+                            progress_callback)
+    log('第%s行 加密成功（AES-256 密码 ZIP，已校验完整性）：%s'
+        % (row, os.path.basename(zip_path)))
+    try:
+        os.remove(src)
+        log('第%s行 已强制移除明文原件：%s' % (row, name))
+    except OSError as e:
+        try:
             if os.path.exists(zip_path):
-                log('第%s行 跳过：目标密码包已存在 → %s'
-                    % (row, os.path.basename(zip_path)), 'warn')
-                _bump('skipped')
-                _record_result(row, name, 'skip', '目标密码包已存在')
-                return
-            crypto_core.encrypt_zip(src, zip_path, file_pwd)
-            log('第%s行 加密成功（AES-256 ZIP，已校验内容与原件一致）：%s'
-                % (row, os.path.basename(zip_path)))
-            # CSV/TSV/XLS/XLT 必须移除明文源文件，否则加密失去意义。
-            # 其他格式仍遵循界面中的“加密后删除原件”设置。
-            force_remove_plain = crypto_core.ext_of(src) in (
-                crypto_core.CSV_EXTS | crypto_core.LEGACY_XLS | crypto_core.ET_EXTS)
-            if auto_delete or force_remove_plain:
-                try:
-                    os.remove(src)
-                    log('第%s行 已移除明文原件：%s' % (row, name))
-                except OSError as e:
-                    try:
-                        if os.path.exists(zip_path):
-                            os.remove(zip_path)
-                    except OSError:
-                        pass
-                    raise IOError('无法移除明文原件，已撤销本次加密输出：%s' % e)
-            final_plain, final_enc = src, zip_path
-    elif method == 'zip':
-        if os.path.exists(dst):
-            log('第%s行 跳过：目标密码包已存在 → %s'
-                % (row, os.path.basename(dst)), 'warn')
-            _bump('skipped')
-            _record_result(row, name, 'skip', '目标密码包已存在')
-            return
-        crypto_core.encrypt_zip(src, dst, file_pwd, cancel_check,
-                                 progress_callback)
-        log('第%s行 加密成功（AES-256 ZIP，已校验内容与原件一致）：%s'
-            % (row, os.path.basename(dst)))
-        force_remove_plain = crypto_core.ext_of(src) in (
-            crypto_core.CSV_EXTS | crypto_core.LEGACY_XLS | crypto_core.ET_EXTS)
-        if auto_delete or force_remove_plain:
-            try:
-                os.remove(src)
-                log('第%s行 已移除明文原件：%s' % (row, name))
-            except OSError as e:
-                try:
-                    if os.path.exists(dst):
-                        os.remove(dst)
-                except OSError:
-                    pass
-                raise IOError('无法移除明文原件，已撤销本次加密输出：%s' % e)
-        final_plain, final_enc = src, dst
-    else:  # enc 旧格式
-        if os.path.exists(dst) and dst != src:
-            log('第%s行 跳过：目标已存在 → %s' % (row, os.path.basename(dst)),
-                'warn')
-            _bump('skipped')
-            _record_result(row, name, 'skip', '目标已存在')
-            return
-        crypto_core.encrypt_file(src, dst, file_pwd, cancel_check,
-                                  progress_callback)
-        log('第%s行 加密成功（旧格式 .enc）：%s' % (row, name))
-        if auto_delete and dst != src:
-            os.remove(src)
-        final_plain, final_enc = src, dst
+                os.remove(zip_path)
+        except OSError:
+            pass
+        raise IOError('无法移除明文原件，已撤销本次加密输出：%s' % e)
+    final_plain, final_enc = src, zip_path
     try:
         journal_password({
             'time': datetime.now().isoformat(timespec='seconds'),
@@ -908,8 +808,8 @@ def run_task(files, mode, password, suffix='.zip', auto_delete=False,
     try:
         log('开始批量%s，共 %d 个文件' % (mode_cn, len(files)))
         if mode == 'encrypt':
-            log('规则：现代 Office/PDF→原生打开密码；XLS/XLT→转加密 XLSX；CSV/TSV/ET/ETT→AES-256密码ZIP；'
-                'zip→原地加密码；gz/tar→转AES密码zip；其他无原生密码格式→打包AES密码zip')
+            log('规则：全格式统一 AES-256 密码 ZIP（保留原文件名与原始字节、无格式转置）；'
+                '生成并校验后强制移除明文原件，移除失败自动回滚')
             log('密码模式：%s' % {
                 'random': '随机密码（每文件独立新生成，24 位）',
                 'single': '单文件单独密码',

@@ -4,13 +4,12 @@
 
 ## 设计原则
 
-被加密的文件无论何时都应仅用密码单独打开，不应还要用本工具才能解密读取：
+全格式**单一加密方式**：所有文件（含 xlsx/xls/et/csv/tsv/txt/doc/pdf/压缩包等）一律生成 AES-256 密码 ZIP（原名.zip），包内保留原文件名与原始字节；不做任何格式转置，不弹 Office 打开密码框，不出现多种加密方式并存。
 
-- 原生打开密码、格式不变：OOXML（xlsx/docx/pptx 等）、PDF、ZIP 容器原地 AES 条目密码
-- Office 格式支持：DOCX/DOCM/DOTX/DOTM、XLSX/XLSM/XLTX/XLTM/XLSB、PPTX/PPTM/POTX/POTM 等使用 Office 打开密码；旧 XLS/XLT 转换为 XLSX 后加密。CSV/TSV 直接以 AES-256 ZIP 加密并保留原始字节；DOC/PPT/WPS、ODT/ODS/ODP、RTF、TXT 等无原生打开密码的格式使用 AES-256 ZIP。
-- gz/tar 家族转 AES 密码 ZIP
-- 打包 AES 密码 ZIP：doc/ppt/wps/txt/ODF/图片音视频/7z/rar 等无原生密码格式
-- 旧版原地密文与旧密码清单仍可解密
+- 生成后以密码回读并逐字节比对 SHA-256，确认密码包完好；
+- 校验通过后强制移除明文原件；移除失败立即撤销刚生成的密码包并报错，绝不留「明文仍在、像没加密」的情况；
+- 已加密文件与已存在目标包自动跳过，杜绝 `.zip.zip.zip` 后缀累加；
+- 凭密码用任意解压软件即可取出原文件，不依赖本工具；解密侧兼容历史 Office 原生密码、原地 GCM 与旧 `.enc` 清单。
 
 ## 安全
 

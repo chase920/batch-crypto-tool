@@ -58,21 +58,12 @@ def ext_of(path):
 
 
 def file_kind(path):
-    ext = ext_of(path)
-    if ext in OFFICE_OOXML or ext in PDF_EXTS:
-        return 'office'
-    # CSV/TSV 使用 AES ZIP；旧版 XLS/XLT 转为带 Office 打开密码的 XLSX。
-    if ext in CSV_EXTS or ext in ET_EXTS:
-        return 'zip'
-    if ext in LEGACY_XLS:
-        return 'office'
-    if ext in LEGACY_DOCS and (_sniff_kind(path) == 'zip'
-                               or is_office_encrypted(path)):
-        # docx/pptx 内容改名的 .doc/.ppt：OOXML 原生打开密码
-        return 'office'
-    # 其余一切无原生密码的格式（doc/ppt/wps/txt/rtf/odt/图片/7z/rar
-    # 等）统一打包为 AES 密码 ZIP：仅凭密码用压缩软件即可打开，
-    # 不再产生只能用本工具解密的原地乱码。
+    """全格式唯一加密方式：AES-256 密码 ZIP。
+
+    不再按扩展名分派多种加密方式，杜绝 xls/et/csv 等格式出现
+    「原生打开密码弹框 + 密码 ZIP」并存、格式转置或明文残留。
+    历史 Office/PDF 原生密码与原地 GCM 仅保留解密兼容。
+    """
     return 'zip'
 
 

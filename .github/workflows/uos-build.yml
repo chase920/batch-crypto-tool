@@ -11,7 +11,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: release-v2.8.1-uos
+  group: release-v2.8.4-uos
   cancel-in-progress: false
 
 jobs:
@@ -107,7 +107,7 @@ jobs:
           EOF
           cat > "$PKG/DEBIAN/control" <<'EOF'
           Package: batch-crypto-tool
-          Version: 2.8.1
+          Version: 2.8.4
           Section: utils
           Priority: optional
           Architecture: amd64
@@ -119,14 +119,14 @@ jobs:
           # UOS 20/1070-era dpkg may not understand zstd-compressed control/data
           # archives. Force gzip for broad Debian/Deepin/UOS compatibility.
           dpkg-deb --build --root-owner-group -Zgzip "$PKG" \
-            "$GITHUB_WORKSPACE/batch-crypto-tool_2.8.1_amd64.deb"
+            "$GITHUB_WORKSPACE/batch-crypto-tool_2.8.4_amd64.deb"
           mkdir -p "$GITHUB_WORKSPACE/uos-portable"
           cp source/dist/batch-crypto-uos "$GITHUB_WORKSPACE/uos-portable/"
           cat > "$GITHUB_WORKSPACE/uos-portable/README.txt" <<'EOF'
-          批量加解密工具 2.8.1（统信 UOS amd64）
+          批量加解密工具 2.8.4（统信 UOS amd64）
           
-          推荐安装：双击 batch-crypto-tool_2.8.1_amd64.deb，或执行：
-            sudo apt install ./batch-crypto-tool_2.8.1_amd64.deb
+          推荐安装：双击 batch-crypto-tool_2.8.4_amd64.deb，或执行：
+            sudo apt install ./batch-crypto-tool_2.8.4_amd64.deb
           
           安装后可从应用菜单启动“批量加解密工具”。
           便携版：给 batch-crypto-uos 添加可执行权限后双击运行。
@@ -135,30 +135,30 @@ jobs:
           请使用支持 AES ZIP 的 7-Zip/其他兼容压缩软件输入密码解压。
           开发者：审计部天津分部
           EOF
-          tar -czf "$GITHUB_WORKSPACE/batch-crypto-tool_2.8.1_UOS_amd64_portable.tar.gz" \
+          tar -czf "$GITHUB_WORKSPACE/batch-crypto-tool_2.8.4_UOS_amd64_portable.tar.gz" \
             -C "$GITHUB_WORKSPACE" uos-portable
 
       - name: Verify Debian package
         run: |
           set -eux
-          dpkg-deb --info batch-crypto-tool_2.8.1_amd64.deb
-          MEMBERS="$(ar t batch-crypto-tool_2.8.1_amd64.deb)"
+          dpkg-deb --info batch-crypto-tool_2.8.4_amd64.deb
+          MEMBERS="$(ar t batch-crypto-tool_2.8.4_amd64.deb)"
           printf '%s\n' "$MEMBERS"
           printf '%s\n' "$MEMBERS" | grep -qx 'control.tar.gz'
           printf '%s\n' "$MEMBERS" | grep -qx 'data.tar.gz'
           ! printf '%s\n' "$MEMBERS" | grep -Eq '\\.zst$'
-          dpkg-deb --control batch-crypto-tool_2.8.1_amd64.deb /tmp/uos-deb-control
-          dpkg-deb --extract batch-crypto-tool_2.8.1_amd64.deb /tmp/uos-deb-root
+          dpkg-deb --control batch-crypto-tool_2.8.4_amd64.deb /tmp/uos-deb-control
+          dpkg-deb --extract batch-crypto-tool_2.8.4_amd64.deb /tmp/uos-deb-root
           test -x /tmp/uos-deb-root/opt/batch-crypto-tool/batch-crypto-uos
-          test -s batch-crypto-tool_2.8.1_UOS_amd64_portable.tar.gz
+          test -s batch-crypto-tool_2.8.4_UOS_amd64_portable.tar.gz
 
       - name: Upload UOS packages
         uses: actions/upload-artifact@v4
         with:
           name: 批量加解密工具-UOS-amd64
           path: |
-            batch-crypto-tool_2.8.1_amd64.deb
-            batch-crypto-tool_2.8.1_UOS_amd64_portable.tar.gz
+            batch-crypto-tool_2.8.4_amd64.deb
+            batch-crypto-tool_2.8.4_UOS_amd64_portable.tar.gz
           if-no-files-found: error
           retention-days: 30
 
@@ -166,14 +166,14 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.8.1
+          tag_name: v2.8.4
           target_commitish: main
-          name: 批量加解密工具 v2.8.1
+          name: 批量加解密工具 v2.8.4
           body: |
-            批量加解密工具 2.8.1 双平台正式发行版。
+            批量加解密工具 2.8.4 双平台正式发行版。
             开发者：审计部天津分部
           files: |
-            batch-crypto-tool_2.8.1_amd64.deb
-            batch-crypto-tool_2.8.1_UOS_amd64_portable.tar.gz
+            batch-crypto-tool_2.8.4_amd64.deb
+            batch-crypto-tool_2.8.4_UOS_amd64_portable.tar.gz
           fail_on_unmatched_files: true
           make_latest: true

@@ -174,7 +174,7 @@ function getEncConfig() {
     sheet_index: +$('sheetIndex').value || 0, header_row: +$('headerRow').value || 0,
     root_dir: $('rootDir').value.trim(), old_prefix: $('oldPrefix').value.trim(),
     new_prefix: $('newPrefix').value.trim(), convert_slash: $('convertSlash').checked,
-    suffix: $('suffix').value || '.zip',
+    suffix: '.zip',
   };
 }
 function getDecConfig() {
@@ -515,7 +515,7 @@ function confirmRun(mode) {
       alert('请输入统一解密密码，或在列表中为文件单独输入密码'); return;
     }
   }
-  const del = (isEnc ? $('autoDelete').checked : $('decAutoDelete').checked);
+  const del = isEnc ? true : $('decAutoDelete').checked;
   const delWarn = del ? (isEnc ? '\n\n⚠ 已开启删除源文件：加密成功后将删除原始文件！' : '\n\n⚠ 已开启删除密文：解密成功后将删除密文文件！') : '';
   showModal(
     isEnc ? '确认批量加密' : '确认批量解密',
@@ -547,7 +547,7 @@ async function _runTaskInner(mode, list, resetKeylist = null) {
       ? (pwdMode === 'manual' ? $('password').value : '')
       : $('decPwd').value,
     suffix: cfg.suffix,
-    auto_delete: mode === 'encrypt' ? $('autoDelete').checked : $('decAutoDelete').checked,
+    auto_delete: mode === 'encrypt' ? true : $('decAutoDelete').checked,
     pwd_mode: mode === 'encrypt' ? pwdMode : 'manual',
     reset_keylist: resetKeylist == null ? (mode === 'encrypt') : resetKeylist,
     convert_slash: cfg.convert_slash,
